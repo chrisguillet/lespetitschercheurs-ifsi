@@ -19,6 +19,8 @@ let forceStatut = "", focusAvant = null, scrollAvant = 0;
 
 function field(id, label, val, opts = {}) {
   const req = opts.req ? '<span class="req"> *</span>' : "";
+  // Valeur déjà renseignée et partagée par la promo : affichée comme du texte (pas comme une case), la valeur reste envoyée telle quelle.
+  if (opts.lock) return `<div class="lockrow"><span class="lbl">${label}${req}</span><div class="lockval">🔒 ${esc(val) || "—"}</div><input type="hidden" id="${id}" value="${esc(val)}"></div>`;
   if (opts.area) return `<div><label for="${id}">${label}</label><textarea id="${id}" maxlength="2500">${esc(val)}</textarea></div>`;
   if (opts.sel) return `<div><label for="${id}">${label}${req}</label><select id="${id}" ${opts.dis || ""}><option value="">— choisir —</option>${opts.sel.map(o => `<option ${o === val ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
   return `<div><label for="${id}">${label}${req}</label><input id="${id}" type="${opts.type || "text"}" maxlength="500" value="${esc(val)}" ${opts.dis || ""} ${opts.ph ? `placeholder="${opts.ph}"` : ""}></div>`;
@@ -81,23 +83,32 @@ function auteursAvisHtml(dis) {
     : `<div class="note" style="margin:6px 0">⚠ Ces métiers et nationalités viennent de l’ancienne saisie, où ils étaient communs à tous les auteurs : ils sont recopiés sur chacun. ${infos}
       <div style="margin-top:6px"><button type="button" class="btn sm" id="afvider">Vider pour les répartir moi-même</button> <button type="button" class="btn sm sec" id="afok">C’est juste, ils sont communs à tous</button></div></div>`;
 }
-function auteursFormHtml(dis) {
-  const lignes = auteursForm.map((a, k) => `<div class="grid" style="grid-template-columns:2fr 1.2fr 1.5fr auto;gap:8px;align-items:end;margin-bottom:6px">
-      <div><label for="af_nom_${k}">Auteur ${k + 1}</label><input id="af_nom_${k}" data-ak="${k}" data-af="nom" maxlength="300" value="${esc(a.nom)}" placeholder="Nom, Prénom" ${dis}></div>
-      <div><label for="af_nation_${k}">Nationalité(s)</label><input id="af_nation_${k}" data-ak="${k}" data-af="nation" maxlength="300" value="${esc(a.nation)}" placeholder="française, belge" ${dis}></div>
-      <div><label for="af_qualite_${k}">Métier(s)</label><input id="af_qualite_${k}" data-ak="${k}" data-af="qualite" maxlength="300" value="${esc(a.qualite)}" placeholder="IDE, cadre de santé" ${dis}></div>
-      ${dis ? "" : `<button type="button" class="btn sm sec del" data-afdel="${k}" aria-label="Retirer cet auteur">✕</button>`}</div>`).join("");
+// Verrou des auteurs : quand la partie commune de l'article ne peut pas être corrigée directement (fiche d'un article partagé),
+// ce qui est déjà renseigné est affiché en texte non modifiable ; les cases vides restent à compléter. La liste (ajout, retrait)
+// n'est figée que si l'article a déjà des auteurs.
+let auteursOrig = [], auteursVerrou = false;
+const auteurVerrouille = (k, f) => auteursVerrou && !!auteursOrig[k] && String(auteursOrig[k][f] || "").trim() !== "";
+const listeFigee = () => auteursVerrou && auteursOrig.length > 0;
+function auteursFormHtml() {
+  const champ = (k, f, lib, ph, a) => auteurVerrouille(k, f)
+    ? `<div><span class="lbl">${lib}</span><div class="lockval">🔒 ${esc(a[f])}</div><input type="hidden" data-ak="${k}" data-af="${f}" value="${esc(a[f])}"></div>`
+    : `<div><label for="af_${f}_${k}">${lib}${f === "nom" ? "" : '<span class="req"> *</span>'}</label><input id="af_${f}_${k}" data-ak="${k}" data-af="${f}" maxlength="300" value="${esc(a[f])}" placeholder="${ph}"></div>`;
+  const figee = listeFigee();
+  const lignes = auteursForm.map((a, k) => `<div class="grid auteurlig" style="grid-template-columns:2fr 1.2fr 1.5fr auto;gap:8px;align-items:end;margin-bottom:6px">
+      ${champ(k, "nom", `Auteur ${k + 1}`, "Nom, Prénom", a)}${champ(k, "nation", "Nationalité(s)", "ex. française, belge", a)}${champ(k, "qualite", "Métier(s)", "ex. IDE, cadre de santé", a)}
+      ${figee ? "" : `<button type="button" class="btn sm sec del" data-afdel="${k}" aria-label="Retirer cet auteur">✕</button>`}</div>`).join("");
   return `<div class="meta" style="margin-bottom:4px">Auteur(s) <span class="req" style="color:#d33">*</span> · nationalités et métiers propres à chaque auteur (séparés par des virgules)</div>`
-    + auteursAvisHtml(dis) + (lignes || '<div class="meta">Aucun auteur pour l’instant.</div>')
-    + (dis ? "" : `<button type="button" class="btn sm sec" id="afadd">＋ Ajouter un auteur</button>`);
+    + auteursAvisHtml(auteursVerrou && figee) + (lignes || '<div class="meta">Aucun auteur pour l’instant.</div>')
+    + (figee ? "" : `<button type="button" class="btn sm sec" id="afadd">＋ Ajouter un auteur</button>`);
 }
 function rafraichirAuteurs() {
   const bloc = $("auteursbloc");
-  if (bloc) bloc.innerHTML = auteursFormHtml(bloc.querySelector("[disabled]") ? "disabled" : "");
+  if (bloc) bloc.innerHTML = auteursFormHtml();
 }
 // Saisie et boutons de la liste des auteurs (délégation : la liste est redessinée à l'ajout ou à la suppression).
 document.addEventListener("input", e => {
   const t = e.target;
+  if (t.classList && t.classList.contains("invalide")) t.classList.remove("invalide");
   if (t.dataset && t.dataset.af && t.dataset.ak !== undefined && auteursForm[Number(t.dataset.ak)]) {
     auteursForm[Number(t.dataset.ak)][t.dataset.af] = t.value;
     if (typeof majApercu === "function") majApercu();
@@ -124,16 +135,24 @@ function renderForm() {
   auteursForm = auteursDe(base);
   auteursCommuns = auteursEnCommun(auteursForm);   // reprise de l'ancienne saisie (infos communes à tous) : signalée dans le formulaire
   const gc = groupeCourant();
-  // La partie commune de l'article est figée dans une fiche (ajout ou modification) ; seuls les champs encore vides restent saisissables.
-  // Pour la corriger : bouton « Corriger l’article » (correction directe ou proposition soumise à la promo).
-  const objDesact = k => (artCible && String(art && art[k] || "").trim()) || (editing && String(d[k] || "").trim()) ? "disabled" : "";
+  // La partie commune de l'article est partagée par la promo. Dans une fiche (ajout ou modification), ce qui est déjà renseigné est
+  // verrouillé, sauf pour qui corrige l'article directement (admin de la promo, ou créatrice seule à l'avoir analysé) ; les champs encore
+  // vides restent toujours saisissables. Pour corriger une valeur existante : bouton « Corriger l’article » (proposition soumise à la promo).
+  const direct = !!editing && !!d.article_direct;
+  auteursOrig = auteursForm.map(a => ({ ...a }));
+  auteursVerrou = !direct && !modeArticle && (!!editing || !!artCible);
+  const objDesact = k => !direct && !modeArticle && ((artCible && String(art && art[k] || "").trim()) || (editing && String(d[k] || "").trim())) ? "disabled" : "";
+  const verrous = ["titre", "parution", "type", "source", "volume", "numero", "pages", "doi", "lien"].filter(k => objDesact(k)).length + (auteursOrig.some(a => a.nom || a.nation || a.qualite) && auteursVerrou ? 1 : 0);
+  const artId = editing ? d.article_id : artCible;
+  const encart = verrous && artId ? `<div class="note lockinfo" role="note"><b>🔒 Cette partie est commune à toute la promo.</b> Ce qui est déjà renseigné est verrouillé ici ; les champs vides, eux, restent à compléter directement.
+    <br>${(editing ? d.article_modifiable : art && art.article_modifiable) ? `Pour corriger une information déjà saisie : <button type="button" class="btn sm sec" id="lockcorr" data-art="${esc(artId)}">✎ Corriger l’article</button> — votre correction sera proposée à la promo, puis appliquée quand 3 étudiants l’auront approuvée. Seule la créatrice de l’article (tant qu’elle est la seule à l’avoir analysé) ou l’administration de la promo peut le corriger directement.` : "Seules les étudiantes de la promo peuvent proposer une correction."}</div>` : "";
   $("ftitle").textContent = modeArticle ? "Corriger l’article" : artCible ? "Ajouter ma fiche de lecture" : editing ? "Modifier ma fiche de lecture" : "Ajouter une lecture";
   $("fnote").textContent = modeArticle
     ? "La partie objective (identification, références) est commune à toute la promo : votre correction sera proposée, puis appliquée quand 3 étudiants de la promo l’auront approuvée (vous comptez pour un)."
     : artCible
       ? "Cet article existe déjà dans la base de la promo : sa partie objective est commune. Ajoutez votre propre fiche de lecture (colonnes 2 à 8) ; elle sera partagée avec la promo dès qu’elle sera « Terminée »."
       : editing && !forceStatut
-      ? "La partie commune de l’article (première partie) est figée ici : pour la corriger, utilisez le bouton « Corriger l’article » (elle peut alors être proposée à la promo). Les champs encore vides restent modifiables."
+      ? (d.article_direct ? "Vous êtes la seule à avoir analysé cet article : vous pouvez en modifier directement la première partie." : "Modifiez votre fiche ; la partie commune de l’article est verrouillée (voir l’encadré ci-dessous), sauf ses champs encore vides.")
       : forceStatut
       ? "Pour passer cette lecture à « Terminée », complétez d’abord les champs obligatoires de la première partie."
       : "Choisissez « 📌 À lire » pour la file d’attente, ou « 📖 En cours de lecture » si vous n’avez pas fini : seul le titre est alors obligatoire. Pour une lecture « ✅ Terminée », toute la première partie est obligatoire.";
@@ -144,6 +163,7 @@ function renderForm() {
     <div class="grow"><input id="f_doipre" type="text" maxlength="300" autocomplete="off" placeholder="ex. 10.1016/j.ijnurstu.2020.103601 ou https://doi.org/…" aria-label="DOI de l’article"><button type="button" class="btn" id="doibtn">Préremplir</button></div>
     <div id="doimsg" class="meta" role="status" aria-live="polite">La qualité de l’auteur et la nationalité restent à compléter. Pas de DOI (rapport, thèse, article de presse) ? Saisissez la fiche à la main.</div></div>` : ""}
   <details class="sec" open><summary>Colonne 1 · Identification de l’article <span class="req" style="color:#d33">(obligatoire)</span></summary>
+   ${encart}
    <div style="margin-bottom:12px;${modeArticle ? "display:none" : ""}"><label for="f_statut">Statut</label><select id="f_statut">
      <option value="Terminée" ${statut === "Terminée" ? "selected" : ""}>✅ Terminée</option>
      <option value="En cours" ${statut === "En cours" ? "selected" : ""}>📖 En cours de lecture</option>
@@ -151,10 +171,10 @@ function renderForm() {
    <div id="prioblk" style="margin-bottom:12px;${statut === "À lire" && !modeArticle ? "" : "display:none"}"><label for="f_priorite">Priorité</label><select id="f_priorite">${Object.keys(PRIO).map(k => `<option value="${k}" ${(editing ? d.priorite || "normale" : "normale") === k ? "selected" : ""}>${esc(PRIO[k])}</option>`).join("")}</select>
     <div class="meta">Votre file d’attente est personnelle : vous seul(e) voyez les documents « À lire ».</div></div>
    <div class="grid">
-    ${field("f_titre", "Titre de l’article", base.titre, { dis: objDesact("titre"), req: 1 })}
-    ${field("f_parution", "Date de parution", fmtD(base.parution), { dis: objDesact("parution"), req: 1, ph: "2021, mars 2021 ou 04/03/2021" })}
-    <div style="grid-column:1/-1" id="auteursbloc">${auteursFormHtml(objDesact("auteurs"))}</div>
-    ${field("f_type", "Type d’article", base.type, { dis: objDesact("type"), req: 1, sel: TYPES })}
+    ${field("f_titre", "Titre de l’article", base.titre, { lock: !!objDesact("titre"), req: 1 })}
+    ${field("f_parution", "Date de parution", fmtD(base.parution), { lock: !!objDesact("parution"), req: 1, ph: "ex. 2021, mars 2021 ou 04/03/2021" })}
+    <div style="grid-column:1/-1" id="auteursbloc">${auteursFormHtml()}</div>
+    ${field("f_type", "Type d’article", base.type, { lock: !!objDesact("type"), req: 1, sel: TYPES })}
    </div>
    <div id="dup" style="display:none;margin-top:10px;color:#b45309;font-weight:600"></div></details>
   ${modeArticle ? "" : `<details class="sec" open><summary>Partage</summary>
@@ -162,12 +182,12 @@ function renderForm() {
   </details>`}
   <details class="sec" open><summary>Compléments pour la référence APA (facultatifs, mais recommandés pour les articles)</summary>
    <div class="grid">
-    ${field("f_source", "Revue / éditeur / établissement", base.source, { dis: objDesact("source"), ph: "revue de l’article, éditeur du rapport, université de la thèse" })}
-    ${field("f_volume", "Volume", d.volume)}
-    ${field("f_numero", "Numéro", d.numero)}
-    ${field("f_pages", "Pages", base.pages, { dis: objDesact("pages"), ph: "ex. 12-25" })}
-    ${field("f_doi", "DOI ou URL", base.doi, { dis: objDesact("doi"), ph: "10.xxxx/xxxxx ou https://…" })}
-    ${field("f_lien", "Lien vers la fiche ou l’article", base.lien, { dis: objDesact("lien"), ph: "https://… (cliquable dans le tableau commun)" })}
+    ${field("f_source", "Revue / éditeur / établissement", base.source, { lock: !!objDesact("source"), ph: "revue de l’article, éditeur du rapport, université de la thèse" })}
+    ${field("f_volume", "Volume", base.volume, { lock: !!objDesact("volume") })}
+    ${field("f_numero", "Numéro", base.numero, { lock: !!objDesact("numero") })}
+    ${field("f_pages", "Pages", base.pages, { lock: !!objDesact("pages"), ph: "ex. 12-25" })}
+    ${field("f_doi", "DOI ou URL", base.doi, { lock: !!objDesact("doi"), ph: "10.xxxx/xxxxx ou https://…" })}
+    ${field("f_lien", "Lien vers la fiche ou l’article", base.lien, { lock: !!objDesact("lien"), ph: "https://… (cliquable dans le tableau commun)" })}
    </div>
    <div id="apaprev" class="meta" style="margin-top:12px;padding:10px 12px;border:1px dashed var(--bd);border-radius:8px"></div>
   </details>
@@ -194,6 +214,8 @@ function renderForm() {
   restaurerBrouillon();
   $("form").oninput = $("form").onchange = surSaisie;
   $("form").onclick = e => {
+    const corr = e.target.closest("#lockcorr");
+    if (corr) { const id = corr.dataset.art; closeDrawer(); startCorrection(id); return; }   // le brouillon de la fiche est gardé
     const b = e.target.closest("[data-fu],[data-fo],[data-fx],[data-fr]"); if (!b) return;
     if (b.dataset.fr) { fichierAttente = null; majFichiersForm(); } else if (b.dataset.fu !== undefined) choisirFichier(b.dataset.fu); else if (b.dataset.fo) ouvrirFichier(b.dataset.fo); else supprimerFichierCli(b.dataset.fx);
   };
@@ -325,8 +347,12 @@ function restaurerBrouillon() {
   let b = null;
   try { b = JSON.parse(localStorage.getItem(cleBrouillon()) || "null"); } catch (e) { b = null; }
   if (!b || !b.v || Date.now() - b.t > 30 * 864e5) return;
-  CHAMPS_FORM.forEach(k => { if ($("f_" + k) && !$("f_" + k).disabled && b.v[k] !== undefined) $("f_" + k).value = b.v[k]; });
-  if (Array.isArray(b.v.auteurs) && b.v.auteurs.length) { auteursForm = b.v.auteurs.map(a => ({ nom: String(a.nom || ""), nation: String(a.nation || ""), qualite: String(a.qualite || "") })); rafraichirAuteurs(); }
+  CHAMPS_FORM.forEach(k => { if ($("f_" + k) && !$("f_" + k).disabled && $("f_" + k).type !== "hidden" && b.v[k] !== undefined) $("f_" + k).value = b.v[k]; });
+  // Un brouillon ne rouvre jamais ce que le verrou protège : pour une liste figée, seules les cases encore vides sont reprises.
+  if (listeFigee() && Array.isArray(b.v.auteurs)) {
+    b.v.auteurs.forEach((a, k) => { if (auteursForm[k]) ["nom", "nation", "qualite"].forEach(f => { if (!auteurVerrouille(k, f) && a && a[f]) auteursForm[k][f] = String(a[f]); }); });
+    rafraichirAuteurs();
+  } else if (Array.isArray(b.v.auteurs) && b.v.auteurs.length) { auteursForm = b.v.auteurs.map(a => ({ nom: String(a.nom || ""), nation: String(a.nation || ""), qualite: String(a.qualite || "") })); rafraichirAuteurs(); }
   const note = $("draftnote");
   note.innerHTML = `📝 Brouillon non enregistré restauré (${esc(fmtDT(new Date(b.t).toISOString()))}). <button type="button" class="btn sm sec" id="draftreset">Repartir de zéro</button>`;
   note.style.display = "block";
@@ -362,10 +388,26 @@ async function save() {
   const orig = editing ? itemsAll.find(i => i.id === editing) : null;
   const need = (modeArticle ? itemsAll.some(i => i.article_id === modeArticle && i.statut === "Terminée") ? FIN : ["titre"]
     : data.statut !== "Terminée" ? ["titre"] : FIN);
-  const miss = need.filter(k => !data[k]);
-  if (miss.length) { $("ferr").textContent = "À compléter : " + miss.map(k => LAB[k]).join(", "); return; }
-  if (data.statut === "Terminée" && data.auteurs.some(a => !a.nom || !a.nation || !a.qualite)) {
-    $("ferr").textContent = "À compléter pour chaque auteur : nom, nationalité et métier"; return;
+  // Ce qui manque est dit par champ et, pour les auteurs, auteur par auteur ; les cases vides sont encadrées en rouge.
+  document.querySelectorAll("#form .invalide").forEach(x => x.classList.remove("invalide"));
+  const manque = need.filter(k => !["auteur", "qualite", "nation"].includes(k) && !data[k]);
+  const msgs = manque.map(k => LAB[k]), cibles = manque.map(k => $("f_" + k));
+  if (need.includes("auteur")) {
+    const vide = (a, f) => !String(a[f] || "").trim();
+    const lignes = auteursForm.map((a, k) => [a, k]).filter(([a]) => ["nom", "nation", "qualite"].some(f => !vide(a, f)));
+    if (!lignes.length) { msgs.push("au moins un auteur, avec sa nationalité et son métier"); cibles.push($("af_nom_0")); }
+    lignes.forEach(([a, k]) => {
+      const m = [];
+      [["nom", "nom"], ["nation", "nationalité"], ["qualite", "métier"]].forEach(([f, lib]) => { if (vide(a, f)) { m.push(lib); cibles.push($(`af_${f}_${k}`)); } });
+      if (m.length) msgs.push((lignes.length > 1 ? `auteur ${k + 1} : ` : "auteur : ") + m.join(", "));
+    });
+  }
+  if (msgs.length) {
+    $("ferr").textContent = "À compléter : " + msgs.join(" ; ");
+    const vis = cibles.filter(x => x && x.type !== "hidden");
+    vis.forEach(x => x.classList.add("invalide"));
+    if (vis[0]) { vis[0].scrollIntoView({ block: "center", behavior: "smooth" }); vis[0].focus({ preventScroll: true }); }
+    return;
   }
   $("save").disabled = true;
   try {
@@ -489,13 +531,13 @@ async function prerempliDoi() {
     const r = await api("doi_lookup", { doi: saisie });
     const remplis = [], gardes = [];
     // Les auteurs trouvés remplissent la liste, seulement si elle est vide (rien n'est écrasé).
-    if (r.champs && r.champs.auteur && !auteursPropres().length && !$("auteursbloc")?.querySelector("[disabled]")) {
+    if (r.champs && r.champs.auteur && !auteursPropres().length && !listeFigee()) {
       auteursForm = LydiaApa.listeAuteurs(String(r.champs.auteur)).map(nom => ({ nom, nation: "", qualite: "" }));
       rafraichirAuteurs(); remplis.push("auteur");
     }
     Object.entries(r.champs || {}).forEach(([k, v]) => {
       if (k === "auteur") return;
-      const el = $(CHAMPS_DOI[k]); if (!el || el.disabled) return;
+      const el = $(CHAMPS_DOI[k]); if (!el || el.disabled || el.type === "hidden") return;
       if (String(el.value || "").trim() && el.value !== v) { gardes.push(k); return; }   // ce qui est déjà saisi n'est jamais écrasé
       el.value = v; remplis.push(k);
     });

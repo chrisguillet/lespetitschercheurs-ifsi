@@ -403,7 +403,7 @@ final class Lectures
             $voulu[$k] = array_key_exists($k, $data) ? $d[$k] : $art[$k];
         }
         $change = array_filter(self::OBJECTIFS, static fn (string $k): bool => $voulu[$k] !== $art[$k]) !== [];
-        $direct = !$change || self::modifDirecte($c, $art);
+        $direct = !$change || self::modifDirecte($c, $art) || self::comblement($art, $voulu);
         $obj = $direct ? $voulu : array_intersect_key($art, array_flip(self::OBJECTIFS));
         self::valider(array_merge($d, $obj));
         $now = Temps::maintenant();
@@ -460,7 +460,7 @@ final class Lectures
             self::validerArticleTerminees($pdo, (string) $art['id'], $obj, '');
             $uid = (int) $c->user->id;
             $now = Temps::maintenant();
-            if (self::modifDirecte($c, $art)) {
+            if (self::modifDirecte($c, $art) || self::comblement($art, $obj)) {
                 self::ecrireArticle($pdo, $art, $obj, $uid, $now);
             } else {
                 self::proposer($pdo, $art, $obj, $uid, $now);
@@ -617,14 +617,15 @@ final class Lectures
             "SELECT a.id, a.article_id, a.utilisateur_id, a.groupe_id, a.statut, a.priorite, a.mots, a.kw, a.concepts, a.objet, a.opinion,
                     a.controverse, a.libre, a.portee, a.ajoute, a.modifie_le AS a_modifie_le, a.modifie_par AS a_modifie_par,
                     r.titre, r.parution, r.auteurs, r.auteur, r.qualite, r.nation, r.type, r.source, r.volume, r.numero, r.pages, r.doi, r.lien,
-                    r.modifie_le AS r_modifie_le, r.modifie_par AS r_modifie_par,
+                    r.modifie_le AS r_modifie_le, r.modifie_par AS r_modifie_par, r.cree_par AS r_cree_par,
+                    (SELECT COUNT(*) FROM analyses x WHERE x.article_id = a.article_id AND (x.utilisateur_id IS NULL OR x.utilisateur_id <> ?)) AS autres_fiches,
                     g.nom AS groupe, g.promo_id, p.nom AS promo, e.nom AS etab, u.prenom, u.nom AS u_nom, u.pseudo, u.couleur
              FROM analyses a JOIN articles r ON r.id = a.article_id JOIN groupes g ON g.id = a.groupe_id
              JOIN promos p ON p.id = g.promo_id JOIN etablissements e ON e.id = p.etablissement_id
              LEFT JOIN utilisateurs u ON u.id = a.utilisateur_id
              WHERE $where ORDER BY a.ajoute, a.id"
         );
-        $st->execute($params);
+        $st->execute([(int) $c->user->id, ...$params]);
         $lignes = $st->fetchAll();
         $noms = self::noms($pdo, array_merge(array_column($lignes, 'a_modifie_par'), array_column($lignes, 'r_modifie_par')));
         $etudiant = $c->droits()->estEtudiant();
@@ -650,6 +651,9 @@ final class Lectures
                 'groupe' => (string) $r['groupe'], 'etablissement' => (string) $r['etab'], 'promo' => (string) $r['promo'],
                 'modifiable' => $etudiant && $r['utilisateur_id'] !== null && (int) $r['utilisateur_id'] === $uid,
                 'article_modifiable' => $c->droits()->estEtudiantDans((string) $r['promo_id']),
+                // Correction directe de l'article (sans vote) : admin de la promo, ou créatrice tant qu'elle est seule à l'avoir analysé.
+                'article_direct' => $c->droits()->peutAdministrerPromo((string) $r['promo_id'])
+                    || ($r['r_cree_par'] !== null && (int) $r['r_cree_par'] === $uid && (int) $r['autres_fiches'] === 0),
             ];
             foreach (self::OBJECTIFS as $k) {
                 $pub[$k] = (string) ($r[$k] ?? '');
@@ -844,6 +848,46 @@ final class Lectures
         $st = $c->db->principale()->prepare('SELECT 1 FROM analyses WHERE article_id = ? AND (utilisateur_id IS NULL OR utilisateur_id <> ?)');
         $st->execute([$art['id'], $c->user->id]);
         return $st->fetchColumn() === false;
+    }
+
+    /**
+     * La modification ne fait que combler des vides de la partie objective (champ vide, ou nationalité / métier / nom d'un auteur
+     * encore vide) : toute étudiante de la promo peut le faire directement, sans vote. Changer une valeur déjà renseignée,
+     * retirer ou ajouter un auteur (quand il y en a déjà) reste une correction soumise à la promo.
+     *
+     * @param array<string,mixed> $art
+     * @param array<string,mixed> $voulu
+     */
+    public static function comblement(array $art, array $voulu): bool
+    {
+        $auteurs = (string) $voulu['auteurs'] !== (string) $art['auteurs'];
+        foreach (self::OBJECTIFS as $k) {
+            if ((string) $voulu[$k] === (string) $art[$k] || ($auteurs && in_array($k, ['auteurs', 'auteur', 'nation', 'qualite'], true))) {
+                continue;
+            }
+            if ((string) $art[$k] !== '') {
+                return false;
+            }
+        }
+        if (!$auteurs) {
+            return true;
+        }
+        $avant = self::listeAuteurs((string) $art['auteurs']);
+        if ($avant === []) {
+            return true;
+        }
+        $apres = self::listeAuteurs((string) $voulu['auteurs']);
+        if (count($apres) !== count($avant)) {
+            return false;
+        }
+        foreach ($avant as $i => $a) {
+            foreach (['nom', 'nation', 'qualite'] as $f) {
+                if ($a[$f] !== '' && $apres[$i][$f] !== $a[$f]) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     /** Si une fiche de l'article est terminée, les six champs obligatoires de l'article doivent rester renseignés. @param array<string,mixed> $obj */

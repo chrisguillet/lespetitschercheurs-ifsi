@@ -957,6 +957,36 @@ verifie('proposition expirée : vote refusé et proposition close', $err(appel('
 verifie('article : correction directe par l\'admin de la promo', (appel('ap@ci.test', 'article_update', ['article_id' => $art, 'data' => ['titre' => 'Titre corrigé par l\'admin']])['ok'] ?? false) === true
     && valeur($pdo, 'SELECT titre FROM articles WHERE id = ?', [$art]) === 'Titre corrigé par l\'admin');
 
+// combler les vides de la partie commune : direct pour toute étudiante de la promo ; changer une valeur existante reste une proposition
+$r = appel('a1@ci.test', 'add', ['data' => ['statut' => 'En cours', 'titre' => 'Article à compléter ensemble', 'nouveau' => true, 'auteurs' => [['nom' => 'Durand, P.', 'nation' => '', 'qualite' => '']]]]);
+$fv1 = (string) ($r['id'] ?? '');
+$artV = (string) valeur($pdo, 'SELECT article_id FROM analyses WHERE id = ?', [$fv1]);
+$mv = $trouve($lect('a1@ci.test'), $fv1);
+verifie('article_direct : la créatrice isolée corrige directement', ($mv['article_direct'] ?? false) === true);
+$r = appel('a2@ci.test', 'add', ['data' => ['article_id' => $artV, 'statut' => 'En cours']]);
+$fv2 = (string) ($r['id'] ?? '');
+verifie('article_direct : plus pour la créatrice dès qu\'une autre l\'a analysé, ni pour l\'autre étudiante',
+    ($trouve($lect('a1@ci.test'), $fv1)['article_direct'] ?? true) === false && ($trouve($lect('a2@ci.test'), $fv2)['article_direct'] ?? true) === false);
+$auteurComplet = [['nom' => 'Durand, P.', 'nation' => 'française', 'qualite' => 'IDE']];
+$r = appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'En cours', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre', 'auteurs' => $auteurComplet]]);
+verifie('combler des vides : appliqué directement, sans proposition', ($r['ok'] ?? false) === true && ($r['propositions'] ?? []) === []
+    && valeur($pdo, 'SELECT parution FROM articles WHERE id = ?', [$artV]) === '2020' && valeur($pdo, 'SELECT type FROM articles WHERE id = ?', [$artV]) === 'Autre'
+    && valeur($pdo, 'SELECT nation FROM articles WHERE id = ?', [$artV]) === 'française' && valeur($pdo, 'SELECT qualite FROM articles WHERE id = ?', [$artV]) === 'IDE');
+$r = appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre', 'auteurs' => $auteurComplet]]);
+verifie('fiche terminée une fois les vides comblés', ($r['ok'] ?? false) === true && valeur($pdo, 'SELECT statut FROM analyses WHERE id = ?', [$fv2]) === 'Terminée');
+appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre',
+    'auteurs' => [['nom' => 'Durand, P.', 'nation' => 'belge', 'qualite' => 'IDE']]]]);
+verifie('changer une valeur déjà renseignée : proposition, article inchangé', valeur($pdo, 'SELECT nation FROM articles WHERE id = ?', [$artV]) === 'française'
+    && (int) valeur($pdo, "SELECT COUNT(*) FROM propositions WHERE article_id = ? AND statut = 'ouvert'", [$artV]) === 1);
+appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Titre autrement', 'parution' => '2020', 'type' => 'Autre', 'auteurs' => $auteurComplet]]);
+verifie('changer le titre : proposition, article inchangé', valeur($pdo, 'SELECT titre FROM articles WHERE id = ?', [$artV]) === 'Article à compléter ensemble');
+appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre',
+    'auteurs' => [['nom' => 'Durand, P.', 'nation' => 'française', 'qualite' => 'IDE'], ['nom' => 'Autre, A.', 'nation' => 'belge', 'qualite' => 'IDE']]]]);
+verifie('ajouter un auteur à une liste existante : proposition, article inchangé', (string) valeur($pdo, 'SELECT auteur FROM articles WHERE id = ?', [$artV]) === 'Durand, P.');
+$pdo->prepare("UPDATE propositions SET statut = 'annule' WHERE article_id = ?")->execute([$artV]);
+appel('a2@ci.test', 'delete', ['id' => $fv2]);
+appel('a1@ci.test', 'delete', ['id' => $fv1]);
+
 // commentaires
 $r = appel('a2@ci.test', 'comment_add', ['lecture_id' => $f1, 'texte' => 'Très utile', 'portee' => 'groupe']);
 $idc1 = (string) ($r['id'] ?? '');

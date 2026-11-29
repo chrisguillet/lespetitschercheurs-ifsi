@@ -1115,3 +1115,11 @@ header .brand .logo{margin:2px 0}
 .mendesc{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
 #tbody{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
 #tbody select,#tbody textarea{width:100%}
+
+/* Fiche de lecture : valeurs communes verrouillées, cases à compléter, exemples de saisie discrets */
+input::placeholder,textarea::placeholder{color:var(--mut);opacity:.55;font-style:italic}
+.lbl{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:3px}
+.lbl .req{color:#d33}
+.lockval{padding:8px 10px;border:1px dashed var(--bd);border-radius:10px;background:transparent;color:var(--tx);overflow-wrap:anywhere;min-height:20px}
+.lockinfo .btn{vertical-align:baseline}
+input.invalide,select.invalide,textarea.invalide{border-color:#d33;box-shadow:0 0 0 3px rgba(221,51,51,.2)}
