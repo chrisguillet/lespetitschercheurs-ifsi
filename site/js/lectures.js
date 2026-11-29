@@ -145,14 +145,14 @@ function renderForm() {
   const verrous = ["titre", "parution", "type", "source", "volume", "numero", "pages", "doi", "lien"].filter(k => objDesact(k)).length + (auteursOrig.some(a => a.nom || a.nation || a.qualite) && auteursVerrou ? 1 : 0);
   const artId = editing ? d.article_id : artCible;
   const encart = verrous && artId ? `<div class="note lockinfo" role="note"><b>🔒 Cette partie est commune à toute la promo.</b> Ce qui est déjà renseigné est verrouillé ici ; les champs vides, eux, restent à compléter directement.
-    <br>${(editing ? d.article_modifiable : art && art.article_modifiable) ? `Pour corriger une information déjà saisie : <button type="button" class="btn sm sec" id="lockcorr" data-art="${esc(artId)}">✎ Corriger l’article</button> — votre correction sera proposée à la promo, puis appliquée quand 3 étudiants l’auront approuvée. Seule la créatrice de l’article (tant qu’elle est la seule à l’avoir analysé) ou l’administration de la promo peut le corriger directement.` : "Seules les étudiantes de la promo peuvent proposer une correction."}</div>` : "";
+    <br>${(editing ? d.article_modifiable : art && art.article_modifiable) ? `Pour corriger une information déjà saisie : <button type="button" class="btn sm sec" id="lockcorr" data-art="${esc(artId)}">✎ Corriger l’article</button> — votre correction sera proposée à la promo, puis appliquée quand 3 étudiants l’auront approuvée. Seule la personne qui a créé l’article (tant qu’elle est la seule à l’avoir analysé) ou l’administration de la promo peut le corriger directement.` : "Seules les étudiantes de la promo peuvent proposer une correction."}</div>` : "";
   $("ftitle").textContent = modeArticle ? "Corriger l’article" : artCible ? "Ajouter ma fiche de lecture" : editing ? "Modifier ma fiche de lecture" : "Ajouter une lecture";
   $("fnote").textContent = modeArticle
     ? "La partie objective (identification, références) est commune à toute la promo : votre correction sera proposée, puis appliquée quand 3 étudiants de la promo l’auront approuvée (vous comptez pour un)."
     : artCible
       ? "Cet article existe déjà dans la base de la promo : sa partie objective est commune. Ajoutez votre propre fiche de lecture (colonnes 2 à 8) ; elle sera partagée avec la promo dès qu’elle sera « Terminée »."
       : editing && !forceStatut
-      ? (d.article_direct ? "Vous êtes la seule à avoir analysé cet article : vous pouvez en modifier directement la première partie." : "Modifiez votre fiche ; la partie commune de l’article est verrouillée (voir l’encadré ci-dessous), sauf ses champs encore vides.")
+      ? (d.article_direct ? "Vous êtes la seule personne à avoir analysé cet article : vous pouvez en modifier directement la première partie." : "Modifiez votre fiche ; la partie commune de l’article est verrouillée (voir l’encadré ci-dessous), sauf ses champs encore vides.")
       : forceStatut
       ? "Pour passer cette lecture à « Terminée », complétez d’abord les champs obligatoires de la première partie."
       : "Choisissez « 📌 À lire » pour la file d’attente, ou « 📖 En cours de lecture » si vous n’avez pas fini : seul le titre est alors obligatoire. Pour une lecture « ✅ Terminée », toute la première partie est obligatoire.";
