@@ -400,7 +400,7 @@ final class Lectures
         /** @var array<string,mixed> $data */
         $voulu = [];
         foreach (self::OBJECTIFS as $k) {
-            $voulu[$k] = array_key_exists($k, $data) ? $d[$k] : $art[$k];
+            $voulu[$k] = self::fourni($data, $k) ? $d[$k] : $art[$k];
         }
         $change = array_filter(self::OBJECTIFS, static fn (string $k): bool => $voulu[$k] !== $art[$k]) !== [];
         $direct = !$change || self::modifDirecte($c, $art) || self::comblement($art, $voulu);
@@ -450,7 +450,7 @@ final class Lectures
         /** @var array<string,mixed> $data */
         $obj = [];
         foreach (self::OBJECTIFS as $k) {
-            $obj[$k] = array_key_exists($k, $data) ? $dn[$k] : $art[$k];
+            $obj[$k] = self::fourni($data, $k) ? $dn[$k] : $art[$k];
         }
         if (array_filter(self::OBJECTIFS, static fn (string $k): bool => $obj[$k] !== $art[$k]) === []) {
             throw new Erreur('invalid', 'Aucune modification');
@@ -848,6 +848,12 @@ final class Lectures
         $st = $c->db->principale()->prepare('SELECT 1 FROM analyses WHERE article_id = ? AND (utilisateur_id IS NULL OR utilisateur_id <> ?)');
         $st->execute([$art['id'], $c->user->id]);
         return $st->fetchColumn() === false;
+    }
+
+    /** La saisie fournit ce champ : directement, ou (auteur, nation, qualite) parce qu'elle fournit la liste des auteurs dont ils sont dérivés. @param array<string,mixed> $data */
+    private static function fourni(array $data, string $k): bool
+    {
+        return array_key_exists($k, $data) || (in_array($k, ['auteur', 'nation', 'qualite'], true) && array_key_exists('auteurs', $data));
     }
 
     /**

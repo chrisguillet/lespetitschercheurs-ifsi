@@ -969,7 +969,8 @@ verifie('article_direct : plus pour la créatrice dès qu\'une autre l\'a analys
     ($trouve($lect('a1@ci.test'), $fv1)['article_direct'] ?? true) === false && ($trouve($lect('a2@ci.test'), $fv2)['article_direct'] ?? true) === false);
 $auteurComplet = [['nom' => 'Durand, P.', 'nation' => 'française', 'qualite' => 'IDE']];
 $r = appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'En cours', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre', 'auteurs' => $auteurComplet]]);
-verifie('combler des vides : appliqué directement, sans proposition', ($r['ok'] ?? false) === true && ($r['propositions'] ?? []) === []
+verifie('combler des vides : appliqué directement, sans proposition', ($r['ok'] ?? false) === true
+    && (int) valeur($pdo, "SELECT COUNT(*) FROM propositions WHERE article_id = ? AND statut = 'ouvert'", [$artV]) === 0
     && valeur($pdo, 'SELECT parution FROM articles WHERE id = ?', [$artV]) === '2020' && valeur($pdo, 'SELECT type FROM articles WHERE id = ?', [$artV]) === 'Autre'
     && valeur($pdo, 'SELECT nation FROM articles WHERE id = ?', [$artV]) === 'française' && valeur($pdo, 'SELECT qualite FROM articles WHERE id = ?', [$artV]) === 'IDE');
 $r = appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre', 'auteurs' => $auteurComplet]]);
@@ -979,10 +980,13 @@ appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée',
 verifie('changer une valeur déjà renseignée : proposition, article inchangé', valeur($pdo, 'SELECT nation FROM articles WHERE id = ?', [$artV]) === 'française'
     && (int) valeur($pdo, "SELECT COUNT(*) FROM propositions WHERE article_id = ? AND statut = 'ouvert'", [$artV]) === 1);
 appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Titre autrement', 'parution' => '2020', 'type' => 'Autre', 'auteurs' => $auteurComplet]]);
-verifie('changer le titre : proposition, article inchangé', valeur($pdo, 'SELECT titre FROM articles WHERE id = ?', [$artV]) === 'Article à compléter ensemble');
+$valeursOuvertes = static fn (): array => json_decode((string) valeur($pdo, "SELECT valeurs FROM propositions WHERE article_id = ? AND statut = 'ouvert'", [$artV]), true) ?: [];
+verifie('changer le titre : proposition (qui remplace la précédente), article inchangé', valeur($pdo, 'SELECT titre FROM articles WHERE id = ?', [$artV]) === 'Article à compléter ensemble'
+    && (int) valeur($pdo, "SELECT COUNT(*) FROM propositions WHERE article_id = ? AND statut = 'ouvert'", [$artV]) === 1 && ($valeursOuvertes()['titre'] ?? '') === 'Titre autrement');
 appel('a2@ci.test', 'update', ['id' => $fv2, 'data' => ['statut' => 'Terminée', 'titre' => 'Article à compléter ensemble', 'parution' => '2020', 'type' => 'Autre',
     'auteurs' => [['nom' => 'Durand, P.', 'nation' => 'française', 'qualite' => 'IDE'], ['nom' => 'Autre, A.', 'nation' => 'belge', 'qualite' => 'IDE']]]]);
-verifie('ajouter un auteur à une liste existante : proposition, article inchangé', (string) valeur($pdo, 'SELECT auteur FROM articles WHERE id = ?', [$artV]) === 'Durand, P.');
+verifie('ajouter un auteur à une liste existante : proposition, article inchangé', (string) valeur($pdo, 'SELECT auteur FROM articles WHERE id = ?', [$artV]) === 'Durand, P.'
+    && str_contains((string) ($valeursOuvertes()['auteur'] ?? ''), 'Autre, A.'));
 $pdo->prepare("UPDATE propositions SET statut = 'annule' WHERE article_id = ?")->execute([$artV]);
 appel('a2@ci.test', 'delete', ['id' => $fv2]);
 appel('a1@ci.test', 'delete', ['id' => $fv1]);
