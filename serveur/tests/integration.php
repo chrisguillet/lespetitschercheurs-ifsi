@@ -441,7 +441,8 @@ verifie('mdp : non activé, connexion refusée sans le dire', ($cnx('direct@ci.t
 verifie('mdp : une étudiante ne peut pas l\'activer', $err(appel('simple@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'generer']])) === 'forbidden');
 verifie('mdp : un admin d\'une autre promo non plus', $err(appel('autre@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'generer']])) === 'forbidden');
 verifie('mdp : jamais pour le compte administrateur', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => $admin, 'mode' => 'generer']])) === 'forbidden');
-verifie('mdp : pas pour un accès encore en attente', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'nouvelle@ci.test', 'mode' => 'generer']])) === 'invalid');
+creerUtilisateur($pdo, 'attente-mdp@ci.test', 'en_attente');
+verifie('mdp : pas pour un accès encore en attente', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'attente-mdp@ci.test', 'mode' => 'generer']])) === 'invalid');
 verifie('mdp : un admin de site ne touche pas au mot de passe d\'un admin de promo', $err(appel('site@ci.test', 'mdp_admin_set', ['data' => ['email' => 'promo@ci.test', 'mode' => 'generer']])) === 'forbidden');
 verifie('mdp : mode inconnu refusé', $err(appel('promo@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'x']])) === 'invalid');
 
