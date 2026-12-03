@@ -55,6 +55,41 @@ final class MotDePasse
         return password_hash($mdp, PASSWORD_DEFAULT);
     }
 
+    /** Login (raccourci de connexion lié au compte, qui garde son adresse) : 3 à 40 caractères (lettres, chiffres, « . », « _ », « - »), sans « @ » pour ne pas être pris pour une adresse ; insensible à la casse. */
+    public static function login(mixed $v): string
+    {
+        $l = strtolower(Valide::espaces($v));
+        if (preg_match('/^[a-z0-9][a-z0-9._-]{2,39}$/', $l) !== 1) {
+            throw new Erreur('invalid', 'Login invalide : 3 à 40 caractères, lettres, chiffres, « . », « _ » ou « - » (sans accent ni espace)');
+        }
+        return $l;
+    }
+
+    /** Refuse un login déjà pris par une autre personne. */
+    public static function exigerLoginLibre(\PDO $pdo, string $login, ?int $sauf = null): void
+    {
+        $st = $pdo->prepare('SELECT id FROM utilisateurs WHERE login = ? AND id <> ?');
+        $st->execute([$login, $sauf ?? 0]);
+        if ($st->fetchColumn() !== false) {
+            throw new Erreur('invalid', 'Ce login est déjà utilisé');
+        }
+    }
+
+    /**
+     * Donne (ou réinitialise) le mot de passe d'une personne, avec éventuellement son login : le mot de passe est « à changer » et ses sessions sont coupées.
+     * À appeler dans une transaction.
+     */
+    public static function activer(\PDO $pdo, int $utilisateurId, string $mdpClair, ?string $login = null): void
+    {
+        if ($login !== null) {
+            self::exigerLoginLibre($pdo, $login, $utilisateurId);
+            $pdo->prepare('UPDATE utilisateurs SET login = ? WHERE id = ?')->execute([$login, $utilisateurId]);
+        }
+        $pdo->prepare('UPDATE utilisateurs SET mdp_hash = ?, mdp_a_changer = 1, mdp_modifie_le = ? WHERE id = ?')
+            ->execute([self::hacher($mdpClair), Temps::maintenant(), $utilisateurId]);
+        self::fermerSessions($pdo, $utilisateurId);
+    }
+
     /** Ouvre une session et renvoie le jeton en clair (à ne montrer qu'une fois). */
     public static function ouvrirSession(\PDO $pdo, int $utilisateurId): string
     {
@@ -97,6 +132,12 @@ final class MotDePasse
     public static function cleAdresse(string $email): string
     {
         return hash('sha256', 'e:' . strtolower($email));
+    }
+
+    /** Un seul compteur par compte, que la personne se présente avec son login ou son adresse. */
+    public static function cleCompte(int $utilisateurId): string
+    {
+        return hash('sha256', 'u:' . $utilisateurId);
     }
 
     public static function cleReseau(): string

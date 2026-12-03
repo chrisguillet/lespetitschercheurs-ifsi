@@ -161,11 +161,11 @@ final class Profil
         $demande = null;
         $mdp = ['actif' => false, 'a_changer' => false];
         if ($u->id !== null) {
-            $m = $c->db->principale()->prepare('SELECT mdp_hash IS NOT NULL AS actif, mdp_a_changer FROM utilisateurs WHERE id = ?');
+            $m = $c->db->principale()->prepare('SELECT mdp_hash IS NOT NULL AS actif, mdp_a_changer, login FROM utilisateurs WHERE id = ?');
             $m->execute([$u->id]);
             $r = $m->fetch();
             if ($r !== false) {
-                $mdp = ['actif' => (int) $r['actif'] === 1, 'a_changer' => (int) $r['mdp_a_changer'] === 1];
+                $mdp = ['actif' => (int) $r['actif'] === 1, 'a_changer' => (int) $r['mdp_a_changer'] === 1, 'identifiant' => (string) ($r['login'] ?? '') !== '' ? (string) $r['login'] : $u->email];
             }
             $st = $c->db->principale()->prepare("SELECT prenom, nom, cree_le FROM demandes_nom WHERE utilisateur_id = ? AND statut = 'en_attente' ORDER BY id DESC LIMIT 1");
             $st->execute([$u->id]);

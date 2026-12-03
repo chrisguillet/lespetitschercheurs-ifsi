@@ -251,6 +251,9 @@ final class Acces
         if (!in_array($role, ['etudiant', 'formateur'], true)) {
             throw new Erreur('invalid', 'Rôle invalide : étudiant ou formateur');
         }
+        // L'adresse e-mail reste la clé du compte (la personne peut toujours passer par Google). Un login facultatif active en plus la connexion
+        // par mot de passe (généré ou choisi), comme simple raccourci : la personne se connecte avec son login ou avec son adresse.
+        $login = Valide::espaces($data['login'] ?? '') !== '' ? \Lpc\MotDePasse::login($data['login']) : null;
         $email = strtolower(Valide::espaces($data['email'] ?? ''));
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
             throw new Erreur('invalid', 'Adresse e-mail invalide');
@@ -258,6 +261,10 @@ final class Acces
         self::refuserCompteAdmin($c, $email);
         $prenom = Valide::prenom($data['prenom'] ?? null);
         $nom = Valide::familleNom($data['nom'] ?? null);
+        $mdp = null;
+        if ($login !== null) {
+            $mdp = ($data['mdp'] ?? 'generer') === 'definir' ? \Lpc\MotDePasse::exiger($data['mot_de_passe'] ?? '', $email) : \Lpc\MotDePasse::generer();
+        }
 
         $d = $c->droits();
         $promo = isset($data['promo_id']) && $data['promo_id'] !== '' ? (string) $data['promo_id'] : null;
@@ -287,6 +294,9 @@ final class Acces
             if ($u !== false && $u['statut'] === 'refuse') {
                 throw new Erreur('invalid', 'Cet accès a été refusé : le réactiver se fait depuis la liste des personnes');
             }
+            if ($u !== false && $u['statut'] === 'actif' && $login !== null) {
+                throw new Erreur('invalid', 'Ce compte existe déjà : le login et le mot de passe se gèrent depuis sa fiche');
+            }
             $couleur = $role === 'etudiant' ? Utilisateurs::couleurPeuUtilisee($pdo) : Config::COULEUR_DEFAUT;
             if ($u === false) {
                 $pdo->prepare("INSERT INTO utilisateurs (pid, email, prenom, nom, couleur, statut, demande_le, cree_le) VALUES (?, ?, ?, ?, ?, 'actif', ?, ?)")
@@ -301,6 +311,9 @@ final class Acces
                         ->execute([$c->user->id, $now, $id]);
                 }
             }
+            if ($login !== null && $mdp !== null) {
+                \Lpc\MotDePasse::activer($pdo, $id, $mdp, $login);
+            }
             Attributions::ajouter($pdo, $id, $role, $etab, $promo, 'admin', null, $c->user->id);
             self::journal($pdo, $c, 'utilisateur_add', 'utilisateur:' . $id, $role);
             $pdo->commit();
@@ -308,7 +321,11 @@ final class Acces
             $pdo->rollBack();
             throw $e;
         }
-        return self::reponse($c);
+        $r = self::reponse($c);
+        if ($login !== null && ($data['mdp'] ?? 'generer') !== 'definir') {
+            $r['mot_de_passe'] = $mdp;   // mot de passe généré : visible une seule fois, dans cette réponse
+        }
+        return $r;
     }
 
     /**
@@ -502,7 +519,7 @@ final class Acces
 
         $st = $pdo->prepare(
             "SELECT u.id, u.pid, u.email, u.prenom, u.nom, u.pseudo, u.couleur, u.statut, u.demande_le, u.derniere_connexion,
-                    (u.mdp_hash IS NOT NULL) AS mdp, u.mdp_a_changer,
+                    (u.mdp_hash IS NOT NULL) AS mdp, u.mdp_a_changer, u.login,
                     (SELECT COUNT(*) FROM analyses a WHERE a.utilisateur_id = u.id) AS nb_l,
                     (SELECT COUNT(*) FROM commentaires k WHERE k.auteur_id = u.id) AS nb_c
              FROM utilisateurs u WHERE $where"
@@ -570,6 +587,7 @@ final class Acces
                 'demande' => $demandes[$id] ?? ['promo_id' => '', 'promo' => '', 'role' => ''],
                 'protege' => $etudiant,
                 'mdp' => (int) $p['mdp'] === 1,
+                'login' => (string) ($p['login'] ?? ''),
                 'mdp_a_changer' => (int) $p['mdp_a_changer'] === 1,
                 'nb_lectures' => (int) $p['nb_l'],
                 'nb_commentaires' => (int) $p['nb_c'],

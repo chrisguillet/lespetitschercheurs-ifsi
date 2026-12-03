@@ -496,10 +496,33 @@ $tok2 = (string) ($cnx('direct@ci.test', 'ChoisiParAdmin1')['token'] ?? '');
 $avec($tok2, 'bye');
 verifie('mdp : la déconnexion ferme la session côté serveur', ($avec($tok2, 'init')['error'] ?? '') === 'unauthorized');
 
+// Login : simple raccourci lié au compte, qui garde son adresse (Google reste possible)
+$r = appel('promo@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'definir', 'mot_de_passe' => 'LoginMdp-2026', 'login' => 'Awa.D']]);
+verifie('login : donné avec le mot de passe, enregistré en minuscules', ($r['ok'] ?? false) === true && valeur($pdo, 'SELECT login FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === 'awa.d');
+verifie('login : connexion avec le login (casse indifférente) ou avec l\'adresse', ($cnx('AWA.D', 'LoginMdp-2026')['ok'] ?? false) === true && ($cnx('direct@ci.test', 'LoginMdp-2026')['ok'] ?? false) === true);
+verifie('login : la connexion Google par l\'adresse reste possible', (appel('direct@ci.test', 'init')['ok'] ?? false) === true);
+verifie('login : « me » indique l\'identifiant', ($avec((string) ($cnx('awa.d', 'LoginMdp-2026')['token'] ?? ''), 'init')['me']['mdp']['identifiant'] ?? '') === 'awa.d');
+verifie('login : déjà pris refusé', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'simple@ci.test', 'mode' => 'generer', 'login' => 'AWA.d']])) === 'invalid');
+verifie('login : format invalide refusé', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'simple@ci.test', 'mode' => 'generer', 'login' => 'a b']])) === 'invalid'
+    && $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'simple@ci.test', 'mode' => 'generer', 'login' => 'ab']])) === 'invalid'
+    && $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'simple@ci.test', 'mode' => 'generer', 'login' => 'x@y.fr']])) === 'invalid');
+
+$r = appel('promo@ci.test', 'utilisateur_add', ['data' => ['email' => 'zoe@ci.test', 'login' => 'zoe.p', 'prenom' => 'Zoé', 'nom' => 'Petit'] + $ajout]);
+$mz = (string) ($r['mot_de_passe'] ?? '');
+verifie('ajout avec login : mot de passe généré renvoyé, compte lié à son adresse', ($r['ok'] ?? false) === true && $mz !== ''
+    && valeur($pdo, 'SELECT email FROM utilisateurs WHERE login = ?', ['zoe.p']) === 'zoe@ci.test' && ($cnx('zoe.p', $mz)['ok'] ?? false) === true);
+$r = appel('promo@ci.test', 'utilisateur_add', ['data' => ['email' => 'zoe2@ci.test', 'login' => 'zoe2.p', 'mdp' => 'definir', 'mot_de_passe' => 'ChoisiPourZoe1', 'prenom' => 'Zoé', 'nom' => 'Petit'] + $ajout]);
+verifie('ajout avec login : mot de passe choisi par l\'admin, non renvoyé', ($r['ok'] ?? false) === true && !isset($r['mot_de_passe']) && ($cnx('zoe2.p', 'ChoisiPourZoe1')['ok'] ?? false) === true);
+verifie('ajout avec login : compte déjà actif refusé', $err(appel('promo@ci.test', 'utilisateur_add', ['data' => ['login' => 'autre.login'] + $ajout])) === 'invalid');
+verifie('ajout avec login : login déjà pris refusé', $err(appel('promo@ci.test', 'utilisateur_add', ['data' => ['email' => 'zoe3@ci.test', 'login' => 'zoe.p', 'prenom' => 'Zoé', 'nom' => 'Petit'] + $ajout])) === 'invalid');
+verifie('ajout avec login : refusé après échec, aucun compte créé', (int) valeur($pdo, 'SELECT COUNT(*) FROM utilisateurs WHERE email = ?', ['zoe3@ci.test']) === 0);
+
 $r = appel('promo@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'retirer']]);
 verifie('mdp : retiré, plus de connexion par mot de passe', ($r['ok'] ?? false) === true
     && valeur($pdo, 'SELECT mdp_hash FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === null
-    && ($cnx('direct@ci.test', 'ChoisiParAdmin1')['error'] ?? '') === 'invalid' && $sessionsDe('direct@ci.test') === 0);
+    && ($cnx('direct@ci.test', 'ChoisiParAdmin1')['error'] ?? '') === 'invalid' && $sessionsDe('direct@ci.test') === 0
+    && valeur($pdo, 'SELECT login FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === null
+    && ($cnx('awa.d', 'LoginMdp-2026')['error'] ?? '') === 'invalid');
 
 $pdo->exec('DELETE FROM essais_connexion');
 for ($i = 0; $i < MotDePasse::ESSAIS_PAR_ADRESSE; $i++) {

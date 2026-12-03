@@ -29,22 +29,23 @@ final class Mdp
     public static function connexion(Config $config, Db $db, array $req): array
     {
         $data = Valide::donnees($req);
-        $email = strtolower(Valide::espaces($data['email'] ?? ''));
+        $identifiant = strtolower(Valide::espaces($data['identifiant'] ?? $data['email'] ?? ''));   // login, ou adresse e-mail (si elle contient « @ »)
         $mdp = $data['mot_de_passe'] ?? '';
-        if ($email === '' || !is_string($mdp) || $mdp === '' || strlen($mdp) > 1024) {
+        if ($identifiant === '' || !is_string($mdp) || $mdp === '' || strlen($mdp) > 1024) {
             throw new Erreur('invalid', self::MSG_ECHEC);
         }
         $pdo = $db->principale();
-        $cleA = MotDePasse::cleAdresse($email);
+        $st = $pdo->prepare('SELECT id, email, statut, mdp_hash, mdp_a_changer FROM utilisateurs WHERE ' . (str_contains($identifiant, '@') ? 'email' : 'login') . ' = ?');
+        $st->execute([$identifiant]);
+        $u = $st->fetch();
+        // Les essais sont comptés par compte (login ou adresse, c'est le même), ou par identifiant tapé s'il ne correspond à personne.
+        $cleA = $u !== false ? MotDePasse::cleCompte((int) $u['id']) : MotDePasse::cleAdresse($identifiant);
         $cleR = MotDePasse::cleReseau();
         MotDePasse::verifierEssais($pdo, $cleA, $cleR);
 
-        $st = $pdo->prepare('SELECT id, statut, mdp_hash, mdp_a_changer FROM utilisateurs WHERE email = ?');
-        $st->execute([$email]);
-        $u = $st->fetch();
         $hash = $u !== false && $u['mdp_hash'] !== null ? (string) $u['mdp_hash'] : MotDePasse::hacher('inconnu');   // même coût de calcul dans tous les cas
         $bon = password_verify($mdp, $hash);
-        if (!$bon || $u === false || $u['mdp_hash'] === null || $u['statut'] !== 'actif' || $email === $config->emailAdmin()) {
+        if (!$bon || $u === false || $u['mdp_hash'] === null || $u['statut'] !== 'actif' || (string) $u['email'] === $config->emailAdmin()) {
             MotDePasse::noterEchec($pdo, $cleA, $cleR);
             throw new Erreur('invalid', self::MSG_ECHEC);
         }
@@ -74,7 +75,7 @@ final class Mdp
         if (!is_string($hash) || $hash === '') {
             throw new Erreur('forbidden', 'La connexion par mot de passe n’est pas activée pour votre compte');
         }
-        $cleA = MotDePasse::cleAdresse($c->user->email);
+        $cleA = MotDePasse::cleCompte($c->user->id);
         $cleR = MotDePasse::cleReseau();
         MotDePasse::verifierEssais($pdo, $cleA, $cleR);
         $ancien = $data['ancien'] ?? '';
@@ -139,6 +140,7 @@ final class Mdp
         }
 
         $mdp = null;
+        $login = isset($data['login']) && Valide::espaces($data['login']) !== '' ? MotDePasse::login($data['login']) : null;   // login facultatif : donné ou modifié en même temps
         if ($mode === 'generer') {
             $mdp = MotDePasse::generer();
         } elseif ($mode === 'definir') {
@@ -147,13 +149,12 @@ final class Mdp
         $pdo->beginTransaction();
         try {
             if ($mdp === null) {
-                $pdo->prepare('UPDATE utilisateurs SET mdp_hash = NULL, mdp_a_changer = 0, mdp_modifie_le = ? WHERE id = ?')->execute([Temps::maintenant(), $id]);
+                $pdo->prepare('UPDATE utilisateurs SET mdp_hash = NULL, mdp_a_changer = 0, login = NULL, mdp_modifie_le = ? WHERE id = ?')->execute([Temps::maintenant(), $id]);   // le login est libéré
+                MotDePasse::fermerSessions($pdo, $id);
             } else {
-                $pdo->prepare('UPDATE utilisateurs SET mdp_hash = ?, mdp_a_changer = 1, mdp_modifie_le = ? WHERE id = ?')
-                    ->execute([MotDePasse::hacher($mdp), Temps::maintenant(), $id]);
+                MotDePasse::activer($pdo, $id, $mdp, $login);
             }
-            MotDePasse::fermerSessions($pdo, $id);
-            MotDePasse::effacerEchecs($pdo, MotDePasse::cleAdresse($email));
+            MotDePasse::effacerEchecs($pdo, MotDePasse::cleCompte($id));
             Acces::journal($pdo, $c, 'mdp_' . $mode, 'utilisateur:' . $id, '');
             $pdo->commit();
         } catch (\Throwable $e) {

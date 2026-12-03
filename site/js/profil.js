@@ -30,7 +30,7 @@ function renderProfil() {
   const mdp = me.mdp || {};
   const blocMdp = mdp.actif ? `<div class="gsec"><h3>Mot de passe</h3>
       ${mdp.a_changer ? '<div class="note" role="status">🔑 Votre mot de passe vous a été donné par un administrateur : choisissez-en un nouveau, connu de vous seule ou seul.</div>'
-        : '<div class="meta">Vous pouvez vous connecter avec votre adresse e-mail et ce mot de passe (en plus de Google).</div>'}
+        : `<div class="meta">Vous pouvez vous connecter avec ${mdp.identifiant ? `l’identifiant <b>${esc(mdp.identifiant)}</b>` : "votre adresse e-mail"} et ce mot de passe (en plus de Google).</div>`}
       <div class="grow"><input id="prmdpold" type="password" autocomplete="current-password" placeholder="Mot de passe actuel" aria-label="Mot de passe actuel" style="min-width:170px">
         <input id="prmdpnew" type="password" autocomplete="new-password" maxlength="72" placeholder="Nouveau mot de passe" aria-label="Nouveau mot de passe" style="min-width:170px">
         <input id="prmdpconf" type="password" autocomplete="new-password" maxlength="72" placeholder="Confirmer le nouveau" aria-label="Confirmer le nouveau mot de passe" style="min-width:170px">

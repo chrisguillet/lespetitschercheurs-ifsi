@@ -128,12 +128,12 @@ $("mdpouvrir").addEventListener("click", e => {
 });
 $("mdpform").addEventListener("submit", async e => {
   e.preventDefault();
-  const email = $("mdpemail").value.trim(), mot_de_passe = $("mdppass").value;
-  if (!email || !mot_de_passe) { $("mdperr").textContent = "Indiquez votre adresse e-mail et votre mot de passe."; return; }
+  const identifiant = $("mdpemail").value.trim(), mot_de_passe = $("mdppass").value;
+  if (!identifiant || !mot_de_passe) { $("mdperr").textContent = "Indiquez votre login (ou adresse e-mail) et votre mot de passe."; return; }
   $("mdpgo").disabled = true; $("mdperr").textContent = "";
   try {
     token = null;
-    const j = await api("connexion_mdp", { data: { email, mot_de_passe } });
+    const j = await api("connexion_mdp", { data: { identifiant, mot_de_passe } });
     $("mdppass").value = "";
     token = j.token;
     try { sessionStorage.setItem("lydia_token", token); } catch (x) { /* ignoré */ }

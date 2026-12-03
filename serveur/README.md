@@ -143,3 +143,7 @@ général gère le mot de passe d'un compte qui a un rôle d'administration, et 
 - `connexion_mdp` (seule action sans jeton) renvoie un jeton `lpc1.…` utilisé comme le jeton Google (`Auth.php`). `mdp_changer` : la personne
   choisit son mot de passe (10 à 72 caractères) ; `mdp_admin_set` : `generer`, `definir` ou `retirer`. Une réinitialisation coupe les sessions.
 - Un mot de passe donné par un administrateur est « à changer » : le profil s'ouvre à la connexion pour en choisir un.
+
+**Login (facultatif).** Un administrateur peut donner à la personne un login (3 à 40 caractères, sans accent ni espace) en activant le mot de passe,
+ou à la création (« Ajouter une personne »). C'est un simple raccourci : le compte reste lié à son adresse e-mail, la personne peut toujours passer
+par Google, et se connecte par mot de passe avec son login ou son adresse. Retirer le mot de passe libère le login. Migration `030_login.sql`.

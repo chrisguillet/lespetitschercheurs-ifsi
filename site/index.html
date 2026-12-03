@@ -58,7 +58,7 @@ document.write('<link rel="stylesheet" href="style.css?v=' + V + '">');
     <div id="mdpbloc" class="meta" style="margin-top:12px">
       <a href="#" id="mdpouvrir">Se connecter avec un mot de passe</a> <span>(si un administrateur l’a activé pour vous)</span>
       <form id="mdpform" class="hidden" autocomplete="on" style="margin-top:8px">
-        <div class="grow"><input id="mdpemail" type="email" autocomplete="username" placeholder="adresse e-mail" aria-label="Adresse e-mail" style="min-width:220px">
+        <div class="grow"><input id="mdpemail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="login ou adresse e-mail" aria-label="Login ou adresse e-mail" style="min-width:220px">
           <input id="mdppass" type="password" autocomplete="current-password" placeholder="mot de passe" aria-label="Mot de passe" style="min-width:180px">
           <button class="btn" type="submit" id="mdpgo">Se connecter</button></div>
         <div id="mdperr" role="alert" style="color:var(--bad,#c0392b);margin-top:6px"></div>

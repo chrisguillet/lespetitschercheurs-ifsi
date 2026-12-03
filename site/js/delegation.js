@@ -14,8 +14,9 @@ function blocMotDePasse(a) {
         <div class="grow"><input readonly value="${esc(mdpFrais.mdp)}" aria-label="Mot de passe provisoire" onfocus="this.select()" style="min-width:200px;font-family:monospace"><button type="button" class="btn sm" data-mp="copier" data-mdp="${esc(mdpFrais.mdp)}">Copier</button></div></div>` : "";
   const etat = a.mdp ? (a.mdp_a_changer ? "Activée : mot de passe provisoire, pas encore changé par la personne." : "Activée : la personne a choisi son propre mot de passe.")
     : "Non activée : la personne se connecte avec Google.";
-  return `<div class="sect"><b>Connexion par mot de passe</b><div class="meta">${etat}</div>${frais}
-    <div class="grow" data-mp="form"><select data-mp="mode" aria-label="Mot de passe : généré ou choisi"><option value="generer">Générer un mot de passe</option><option value="definir">Choisir le mot de passe</option></select>
+  const login = a.login ? ` Login : <b>${esc(a.login)}</b> (elle peut aussi se connecter avec son adresse e-mail, ou avec Google).` : " Pas de login : elle se connecte avec son adresse e-mail.";
+  return `<div class="sect"><b>Connexion par mot de passe</b><div class="meta">${etat}${a.mdp ? login : ""}</div>${frais}
+    <div class="grow" data-mp="form"><input data-mp="login" value="${esc(a.login || "")}" maxlength="40" autocomplete="off" autocapitalize="none" placeholder="login (facultatif)" aria-label="Login de connexion (facultatif)" style="width:170px"><select data-mp="mode" aria-label="Mot de passe : généré ou choisi"><option value="generer">Générer un mot de passe</option><option value="definir">Choisir le mot de passe</option></select>
       <input data-mp="mdp" type="text" class="hidden" autocomplete="off" maxlength="72" placeholder="mot de passe (10 caractères minimum)" aria-label="Mot de passe à donner" style="min-width:240px">
       <button type="button" class="btn sm" data-mp="go">${a.mdp ? "Réinitialiser" : "Activer"}</button>${a.mdp ? ' <button type="button" class="btn sm sec del" data-mp="retirer">Retirer</button>' : ""}</div>
     <div class="meta">Vous donnez ce mot de passe à la personne ; elle est invitée à le changer dès sa première connexion. Un mot de passe généré n’est affiché qu’une fois.</div></div>`;
@@ -68,13 +69,20 @@ function blocAjout() {
   const per = perimetres();
   const opts = t => per.filter(x => x[2] === t).map(x => `<option value="${esc(x[0])}" data-t="${x[2]}">${esc(x[1])}</option>`).join("");
   if (!per.length) return "";
-  return `<h3>➕ Ajouter une personne</h3>
-    <div class="meta">Crée directement l’accès, sans demande ni lien : la personne se connecte ensuite avec Google en utilisant exactement cette adresse.</div>
+  const frais = mdpFrais && mdpFrais.ajout
+    ? `<div class="note" role="status">✅ Personne ajoutée (login <b>${esc(mdpFrais.login)}</b>). Mot de passe provisoire : copiez-le maintenant, il ne sera plus affiché.
+        <div class="grow"><input readonly value="${esc(mdpFrais.mdp)}" aria-label="Mot de passe provisoire" onfocus="this.select()" style="min-width:200px;font-family:monospace"><button type="button" class="btn sm" data-mp="copier" data-mdp="${esc(mdpFrais.mdp)}">Copier</button></div></div>` : "";
+  return `<h3>➕ Ajouter une personne</h3>${frais}
+    <div class="meta">Crée directement l’accès, sans demande ni lien : la personne se connecte avec Google en utilisant exactement cette adresse. Si vous indiquez aussi un login, elle pourra en plus se connecter par mot de passe avec ce login (ou avec son adresse).</div>
     <div class="grow" data-aj="form"><input data-aj="prenom" placeholder="prénom" aria-label="Prénom" style="width:120px"><input data-aj="nom" placeholder="nom" aria-label="Nom de famille" style="width:140px">
-      <input data-aj="email" type="email" placeholder="adresse e-mail Google" aria-label="Adresse e-mail Google" style="min-width:200px">
+      <input data-aj="email" type="email" placeholder="adresse e-mail" aria-label="Adresse e-mail" style="min-width:200px">
       <select data-aj="role" aria-label="Rôle"><option value="etudiant">Étudiant</option><option value="formateur">Formateur</option></select>
       <select data-aj="perim" aria-label="Périmètre">${opts("p")}${opts("e")}</select>
-      <button type="button" class="btn sm" data-aj="ajouter">Ajouter</button></div>`;
+      <input data-aj="login" maxlength="40" autocomplete="off" autocapitalize="none" placeholder="login (facultatif)" aria-label="Login de connexion (facultatif)" style="width:150px">
+      <select data-aj="mdp" aria-label="Mot de passe : généré ou choisi"><option value="generer">mot de passe généré</option><option value="definir">mot de passe choisi</option></select>
+      <input data-aj="mot_de_passe" type="text" class="hidden" autocomplete="off" maxlength="72" placeholder="mot de passe (10 caractères min.)" aria-label="Mot de passe à donner" style="min-width:220px">
+      <button type="button" class="btn sm" data-aj="ajouter">Ajouter</button></div>
+    <div class="meta">Le choix du mot de passe n’est utilisé que si un login est indiqué. La personne devra le changer à sa première connexion.</div>`;
 }
 
 function blocInvitations() {
@@ -149,6 +157,7 @@ $("adminbox").addEventListener("change", e => {
   if (a && e.target.dataset.aj === "role") ajusterAjout(a);
   const m = e.target.closest('[data-mp="form"]');
   if (m && e.target.dataset.mp === "mode") m.querySelector('[data-mp="mdp"]').classList.toggle("hidden", e.target.value !== "definir");
+  if (a && e.target.dataset.aj === "mdp") a.querySelector('[data-aj="mot_de_passe"]').classList.toggle("hidden", e.target.value !== "definir");
 });
 $("adminbox").addEventListener("click", async e => {
   const b = e.target.closest("button");
@@ -181,17 +190,24 @@ $("adminbox").addEventListener("click", async e => {
     if (b.textContent.trim() === "Réinitialiser" && !confirm("Réinitialiser le mot de passe ? L’ancien ne fonctionnera plus et les sessions ouvertes par mot de passe seront fermées.")) return;
     if (mode === "definir" && saisi.length < 10) return alert("Le mot de passe doit faire au moins 10 caractères.");
     const data = { email, mode };
+    const login = f.querySelector('[data-mp="login"]').value.trim();
+    if (login && mode !== "retirer") data.login = login;
     if (mode === "definir") data.mot_de_passe = saisi;
     return lancerDelegation(b, () => api("mdp_admin_set", { data }), res => { mdpFrais = res.mot_de_passe ? { email, mdp: res.mot_de_passe } : null; });
   }
   if (b.dataset.aj === "ajouter") {
     const f = b.closest('[data-aj="form"]'), v = k => f.querySelector(`[data-aj="${k}"]`).value.trim();
-    if (!v("prenom") || !v("nom") || !v("email")) return alert("Indiquez le prénom, le nom et l’adresse e-mail Google de la personne.");
+    if (!v("prenom") || !v("nom") || !v("email")) return alert("Indiquez le prénom, le nom et l’adresse e-mail de la personne.");
     const perim = v("perim");
     if (!perim) return alert("Choisissez la promo (étudiant) ou le site (formateur).");
     const data = { prenom: v("prenom"), nom: v("nom"), email: v("email"), role: v("role") };
     if (perim.startsWith("p:")) data.promo_id = perim.slice(2); else data.etablissement_id = perim.slice(2);
-    return lancerDelegation(b, () => api("utilisateur_add", { data }), null);
+    const login = v("login");
+    if (login) {
+      data.login = login; data.mdp = v("mdp");
+      if (data.mdp === "definir") { data.mot_de_passe = f.querySelector('[data-aj="mot_de_passe"]').value; if (data.mot_de_passe.length < 10) return alert("Le mot de passe doit faire au moins 10 caractères."); }
+    }
+    return lancerDelegation(b, () => api("utilisateur_add", { data }), res => { mdpFrais = res.mot_de_passe ? { email: data.email.toLowerCase(), login, mdp: res.mot_de_passe, ajout: true } : null; });
   }
   if (b.dataset.rl === "ajouter") {
     const f = b.closest('[data-rol="form"]'), v = k => f.querySelector(`[data-rl="${k}"]`).value;

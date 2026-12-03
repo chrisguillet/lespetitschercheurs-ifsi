@@ -43,7 +43,7 @@ async function loadAdmin() {
 /* ----- Organisation : À traiter / Personnes / Structure / Réglages ----- */
 let admSection = "traiter";
 // Filtres de la liste des personnes (gardés d'une mise à jour à l'autre) ; la recherche et la pagination se font dans le navigateur.
-const admPers = { q: "", role: "", perim: "", statut: "actif", inactifs: false, page: 0, ouverte: "" };
+const admPers = { q: "", role: "", perim: "", statut: "actif", mdp: "", inactifs: false, page: 0, ouverte: "" };
 const PAGE_PERS = 25;
 const SECTIONS_ADMIN = [["traiter", "À traiter"], ["personnes", "Personnes"], ["structure", "Structure"], ["reglages", "Réglages"]];
 const sansAccent = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -99,6 +99,9 @@ function personnesFiltrees() {
   return acces.filter(a => {
     if (a.statut === "en_attente") return false;
     if (admPers.statut && a.statut !== admPers.statut) return false;
+    if (admPers.mdp === "oui" && !a.mdp) return false;
+    if (admPers.mdp === "provisoire" && !(a.mdp && a.mdp_a_changer)) return false;
+    if (admPers.mdp === "non" && a.mdp) return false;
     if (q && !sansAccent([a.prenom_legal, a.nom, a.prenom, a.email].join(" ")).includes(q)) return false;
     const at = a.attributions || [];
     if (admPers.role && !at.some(r => r.role === admPers.role)) return false;
@@ -116,7 +119,8 @@ function renderListePersonnes() {
   const l = personnesFiltrees(), pages = Math.max(1, Math.ceil(l.length / PAGE_PERS));
   admPers.page = Math.min(admPers.page, pages - 1);
   const vue = l.slice(admPers.page * PAGE_PERS, (admPers.page + 1) * PAGE_PERS);
-  const ligne = a => `<tr class="pers" data-pk="${esc(a.email)}" tabindex="0"><td><b>${esc(nomComplet(a))}</b><div class="meta">${esc(a.email)}</div></td>
+  const pastilleMdp = a => a.mdp ? ` <span class="chip fixe" title="${a.mdp_a_changer ? "Peut se connecter par mot de passe ; mot de passe provisoire, pas encore changé" : "Peut se connecter par mot de passe"}">🔑 mot de passe${a.login ? " · " + esc(a.login) : ""}${a.mdp_a_changer ? " · provisoire" : ""}</span>` : "";
+  const ligne = a => `<tr class="pers" data-pk="${esc(a.email)}" tabindex="0"><td><b>${esc(nomComplet(a))}</b>${pastilleMdp(a)}<div class="meta">${esc(a.email)}</div></td>
     <td>${puces(a)}</td><td class="meta">${esc(a.derniere_connexion ? fmtDT(a.derniere_connexion) : "jamais")}</td>
     <td><button type="button" class="btn sm sec" data-pg="${esc(a.email)}">Gérer</button></td></tr>`;
   const nav = pages > 1 ? `<div class="grow pagpers"><button type="button" class="btn sm sec" data-pp="-1" ${admPers.page === 0 ? "disabled" : ""}>← Précédent</button>
@@ -137,6 +141,7 @@ function sectionPersonnes() {
       <select data-pf="role" aria-label="Filtrer par rôle">${roles.map(([v, l]) => opt(v, l, admPers.role)).join("")}</select>
       ${structureAdmin.length ? `<select data-pf="perim" aria-label="Filtrer par établissement ou promo"><option value="">Tous les établissements et promos</option>${optionsPerimetre().replace(`value="${esc(admPers.perim)}"`, `value="${esc(admPers.perim)}" selected`)}</select>` : ""}
       <select data-pf="statut" aria-label="Filtrer par statut">${[["actif", "Accès actifs"], ["refuse", "Accès retirés ou refusés"], ["", "Tous les statuts"]].map(([v, l]) => opt(v, l, admPers.statut)).join("")}</select>
+      <select data-pf="mdp" aria-label="Filtrer par mode de connexion">${[["", "Toutes les connexions"], ["oui", "🔑 Par mot de passe"], ["provisoire", "🔑 Mot de passe provisoire"], ["non", "Google seulement"]].map(([v, l]) => opt(v, l, admPers.mdp)).join("")}</select>
       ${isSuper() ? `<label class="meta" style="margin:0"><input type="checkbox" data-pf="inactifs" ${admPers.inactifs ? "checked" : ""}> inactifs depuis plus de ${INACTIF_MOIS} mois</label>` : ""}
     </div><div id="persliste"></div>`;
 }
