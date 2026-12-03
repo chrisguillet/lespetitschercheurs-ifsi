@@ -40,7 +40,7 @@ final class Routeur
     public const NOUVELLES = [
         'nom_demande', 'nom_demandes', 'nom_decision',
         'invitation_create', 'invitation_list', 'invitation_revoke',
-        'attribution_add', 'attribution_remove', 'feedback_status', 'doi_lookup', 'doublons_list', 'article_merge', 'doublons_ignore', 'chat_regles', 'chat_regle_set', 'saisie_signal', 'reunion_historique', 'reunion_etat', 'charte_signer', 'charte_retirer', 'carnet_list', 'carnet_save', 'carnet_delete', 'carnet_fichier_ajouter', 'carnet_fichier_lire', 'carnet_fichier_supprimer',
+        'attribution_add', 'attribution_remove', 'utilisateur_add', 'feedback_status', 'doi_lookup', 'doublons_list', 'article_merge', 'doublons_ignore', 'chat_regles', 'chat_regle_set', 'saisie_signal', 'reunion_historique', 'reunion_etat', 'charte_signer', 'charte_retirer', 'carnet_list', 'carnet_save', 'carnet_delete', 'carnet_fichier_ajouter', 'carnet_fichier_lire', 'carnet_fichier_supprimer',
         'jeux_scores', 'jeu_score', 'suggestion_save', 'suggestion_delete', 'suggestion_vues', 'mention_send', 'mention_read', 'mention_delete', 'bac_sable_etat', 'bac_sable_reinit', 'memoire_get', 'memoire_entete', 'memoire_bloc', 'memoire_bloc_supprimer', 'memoire_ordre', 'memoire_export',
     ];
 
@@ -99,6 +99,7 @@ final class Routeur
             'admin_set' => [Acces::class, 'adminSet'],
             'admin_delete' => [Acces::class, 'adminDelete'],
             'attribution_add' => [Acces::class, 'attributionAdd'],
+            'utilisateur_add' => [Acces::class, 'utilisateurAdd'],
             'attribution_remove' => [Acces::class, 'attributionRemove'],
             'join_code' => [Invitations::class, 'utiliser'],
             'promo_code' => [Invitations::class, 'promoCode'],

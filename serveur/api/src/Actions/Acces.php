@@ -235,6 +235,83 @@ final class Acces
     }
 
     /**
+     * Ajoute directement une personne : son compte est créé actif avec son rôle (étudiant d'une promo ou formateur d'un
+     * établissement), sans attendre qu'elle se connecte ni fasse de demande. À sa première connexion Google avec cette adresse,
+     * elle accède à l'outil et accepte le consentement. Mêmes droits que pour valider un accès : admin de promo pour un étudiant,
+     * admin de site pour un formateur. Une adresse déjà connue est activée (si en attente) et reçoit le rôle.
+     *
+     * @param array<string,mixed> $req
+     * @return array<string,mixed>
+     */
+    public static function utilisateurAdd(Contexte $c, array $req): array
+    {
+        self::exigerAdmin($c);
+        $data = Valide::donnees($req);
+        $role = (string) ($data['role'] ?? '');
+        if (!in_array($role, ['etudiant', 'formateur'], true)) {
+            throw new Erreur('invalid', 'Rôle invalide : étudiant ou formateur');
+        }
+        $email = strtolower(Valide::espaces($data['email'] ?? ''));
+        if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new Erreur('invalid', 'Adresse e-mail invalide');
+        }
+        self::refuserCompteAdmin($c, $email);
+        $prenom = Valide::prenom($data['prenom'] ?? null);
+        $nom = Valide::familleNom($data['nom'] ?? null);
+
+        $d = $c->droits();
+        $promo = isset($data['promo_id']) && $data['promo_id'] !== '' ? (string) $data['promo_id'] : null;
+        $etab = isset($data['etablissement_id']) && $data['etablissement_id'] !== '' ? (string) $data['etablissement_id'] : null;
+        if ($role === 'etudiant') {
+            $etab = null;
+            if ($promo === null || $d->etablissementDePromo($promo) === null) {
+                throw new Erreur('not_found', 'Promo introuvable');
+            }
+        } else {
+            $promo = null;
+            $pdoEtab = $c->db->principale()->prepare('SELECT 1 FROM etablissements WHERE id = ?');
+            $pdoEtab->execute([(string) $etab]);
+            if ($etab === null || $pdoEtab->fetchColumn() === false) {
+                throw new Erreur('not_found', 'Établissement introuvable');
+            }
+        }
+        self::exigerDroitSurRole($c, $role, $etab, $promo);
+
+        $pdo = $c->db->principale();
+        $now = Temps::maintenant();
+        $pdo->beginTransaction();
+        try {
+            $st = $pdo->prepare('SELECT id, statut, couleur FROM utilisateurs WHERE email = ?');
+            $st->execute([$email]);
+            $u = $st->fetch();
+            if ($u !== false && $u['statut'] === 'refuse') {
+                throw new Erreur('invalid', 'Cet accès a été refusé : le réactiver se fait depuis la liste des personnes');
+            }
+            $couleur = $role === 'etudiant' ? Utilisateurs::couleurPeuUtilisee($pdo) : Config::COULEUR_DEFAUT;
+            if ($u === false) {
+                $pdo->prepare("INSERT INTO utilisateurs (pid, email, prenom, nom, couleur, statut, demande_le, cree_le) VALUES (?, ?, ?, ?, ?, 'actif', ?, ?)")
+                    ->execute([\Lpc\Ids::pid($email), $email, $prenom, $nom, $couleur, $now, $now]);
+                $id = (int) $pdo->lastInsertId();
+            } else {
+                $id = (int) $u['id'];
+                if ($u['statut'] === 'en_attente') {
+                    $couleur = (string) $u['couleur'] === Config::COULEUR_DEFAUT ? $couleur : (string) $u['couleur'];
+                    $pdo->prepare("UPDATE utilisateurs SET prenom = ?, nom = ?, couleur = ?, statut = 'actif' WHERE id = ?")->execute([$prenom, $nom, $couleur, $id]);
+                    $pdo->prepare("UPDATE demandes_acces SET statut = 'accepte', traite_par = ?, traite_le = ? WHERE utilisateur_id = ? AND statut = 'en_attente'")
+                        ->execute([$c->user->id, $now, $id]);
+                }
+            }
+            Attributions::ajouter($pdo, $id, $role, $etab, $promo, 'admin', null, $c->user->id);
+            self::journal($pdo, $c, 'utilisateur_add', 'utilisateur:' . $id, $role);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+        return self::reponse($c);
+    }
+
+    /**
      * Retire l'accès (admin global). Les contributions restent, détachées de la personne ; pour tout effacer, « admin_erase ».
      *
      * @param array<string,mixed> $req

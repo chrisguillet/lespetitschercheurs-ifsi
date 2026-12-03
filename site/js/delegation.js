@@ -48,6 +48,20 @@ function blocNoms() {
     : '<div class="meta">Aucune demande en attente.</div>');
 }
 
+// Ajout direct : le compte est créé actif avec son rôle ; la personne n'a plus qu'à se connecter avec Google (cette adresse).
+function blocAjout() {
+  const per = perimetres();
+  const opts = t => per.filter(x => x[2] === t).map(x => `<option value="${esc(x[0])}" data-t="${x[2]}">${esc(x[1])}</option>`).join("");
+  if (!per.length) return "";
+  return `<h3>➕ Ajouter une personne</h3>
+    <div class="meta">Crée directement l’accès, sans demande ni lien : la personne se connecte ensuite avec Google en utilisant exactement cette adresse.</div>
+    <div class="grow" data-aj="form"><input data-aj="prenom" placeholder="prénom" aria-label="Prénom" style="width:120px"><input data-aj="nom" placeholder="nom" aria-label="Nom de famille" style="width:140px">
+      <input data-aj="email" type="email" placeholder="adresse e-mail Google" aria-label="Adresse e-mail Google" style="min-width:200px">
+      <select data-aj="role" aria-label="Rôle"><option value="etudiant">Étudiant</option><option value="formateur">Formateur</option></select>
+      <select data-aj="perim" aria-label="Périmètre">${opts("p")}${opts("e")}</select>
+      <button type="button" class="btn sm" data-aj="ajouter">Ajouter</button></div>`;
+}
+
 function blocInvitations() {
   const per = perimetres();
   const optsPromo = per.filter(x => x[2] === "p").map(x => `<option value="${esc(x[0])}">${esc(x[1])}</option>`).join("");
@@ -105,9 +119,19 @@ async function lancerDelegation(b, appel, apres) {
   }
 }
 
+// Ajout direct : un étudiant se rattache à une promo, un formateur à un site.
+function ajusterAjout(form) {
+  const role = form.querySelector('[data-aj="role"]'), per = form.querySelector('[data-aj="perim"]');
+  const t = role.value === "formateur" ? "e" : "p";
+  let premier = null;
+  [...per.options].forEach(o => { const ok = o.dataset.t === t; o.hidden = !ok; o.disabled = !ok; if (ok && !premier) premier = o; });
+  if (per.selectedOptions[0] && per.selectedOptions[0].disabled && premier) per.value = premier.value;
+}
 $("adminbox").addEventListener("change", e => {
   const f = e.target.closest('[data-rol="form"]');
   if (f && e.target.dataset.rl === "role") ajusterPerimetres(f);
+  const a = e.target.closest('[data-aj="form"]');
+  if (a && e.target.dataset.aj === "role") ajusterAjout(a);
 });
 $("adminbox").addEventListener("click", async e => {
   const b = e.target.closest("button");
@@ -129,6 +153,15 @@ $("adminbox").addEventListener("click", async e => {
     const data = { type: "personnel", email, role, jours: Number(v("jours")) || 30 };
     if (perim.startsWith("p:")) data.promo_id = perim.slice(2); else data.etablissement_id = perim.slice(2);
     return lancerDelegation(b, () => api("invitation_create", { data }), res => { lienPersonnel = res.invitation ? res.invitation.lien : null; });
+  }
+  if (b.dataset.aj === "ajouter") {
+    const f = b.closest('[data-aj="form"]'), v = k => f.querySelector(`[data-aj="${k}"]`).value.trim();
+    if (!v("prenom") || !v("nom") || !v("email")) return alert("Indiquez le prénom, le nom et l’adresse e-mail Google de la personne.");
+    const perim = v("perim");
+    if (!perim) return alert("Choisissez la promo (étudiant) ou le site (formateur).");
+    const data = { prenom: v("prenom"), nom: v("nom"), email: v("email"), role: v("role") };
+    if (perim.startsWith("p:")) data.promo_id = perim.slice(2); else data.etablissement_id = perim.slice(2);
+    return lancerDelegation(b, () => api("utilisateur_add", { data }), null);
   }
   if (b.dataset.rl === "ajouter") {
     const f = b.closest('[data-rol="form"]'), v = k => f.querySelector(`[data-rl="${k}"]`).value;

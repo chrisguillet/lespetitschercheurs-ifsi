@@ -407,6 +407,22 @@ verifie('admin de site : rien dans un autre établissement', $err(appel('site@ci
 verifie('rôle pour une personne refusée : invalide', $err(appel($admin, 'attribution_add', ['data' => ['email' => 'refus2@ci.test', 'role' => 'etudiant', 'promo_id' => $promo]])) === 'invalid');
 verifie('périmètre inconnu : introuvable', $err(appel($admin, 'attribution_add', ['data' => ['email' => 'neuf2@ci.test', 'role' => 'etudiant', 'promo_id' => Ids::uuid()]])) === 'not_found');
 verifie('rôle inconnu refusé', $err(appel($admin, 'attribution_add', ['data' => ['email' => 'neuf2@ci.test', 'role' => 'roi', 'promo_id' => $promo]])) === 'invalid');
+// Ajout direct d'une personne par un admin
+$ajout = ['prenom' => 'Awa', 'nom' => 'Diallo', 'email' => 'Direct@ci.test', 'role' => 'etudiant', 'promo_id' => $promo];
+$r = appel('promo@ci.test', 'utilisateur_add', ['data' => $ajout]);
+verifie('ajout direct : compte actif avec son rôle d\'étudiant', ($r['ok'] ?? false) === true
+    && valeur($pdo, 'SELECT statut FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === 'actif'
+    && (int) valeur($pdo, "SELECT COUNT(*) FROM attributions a JOIN utilisateurs u ON u.id = a.utilisateur_id WHERE u.email = ? AND a.role = 'etudiant' AND a.promo_id = ? AND a.origine = 'admin'", ['direct@ci.test', $promo]) === 1);
+verifie('ajout direct : refait, sans doublon', (appel('promo@ci.test', 'utilisateur_add', ['data' => $ajout])['ok'] ?? false) === true
+    && (int) valeur($pdo, 'SELECT COUNT(*) FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === 1
+    && (int) valeur($pdo, "SELECT COUNT(*) FROM attributions a JOIN utilisateurs u ON u.id = a.utilisateur_id WHERE u.email = ? AND a.role = 'etudiant'", ['direct@ci.test']) === 1);
+verifie('ajout direct : une étudiante n\'a pas le droit', $err(appel('simple@ci.test', 'utilisateur_add', ['data' => $ajout])) === 'forbidden');
+verifie('ajout direct : refusé hors de sa promo', $err(appel('promo@ci.test', 'utilisateur_add', ['data' => ['email' => 'hors@ci.test', 'promo_id' => $promo3] + $ajout])) === 'forbidden');
+verifie('ajout direct : formateur par l\'admin de son site', (appel('site@ci.test', 'utilisateur_add', ['data' => ['prenom' => 'Lou', 'nom' => 'Martin', 'email' => 'form-direct@ci.test', 'role' => 'formateur', 'etablissement_id' => $etab]])['ok'] ?? false) === true);
+verifie('ajout direct : un admin de promo ne crée pas de formateur', $err(appel('promo@ci.test', 'utilisateur_add', ['data' => ['prenom' => 'Lou', 'nom' => 'Martin', 'email' => 'f2@ci.test', 'role' => 'formateur', 'etablissement_id' => $etab]])) === 'forbidden');
+verifie('ajout direct : adresse invalide', $err(appel($admin, 'utilisateur_add', ['data' => ['email' => 'pas-une-adresse'] + $ajout])) === 'invalid');
+verifie('ajout direct : prénom obligatoire', $err(appel($admin, 'utilisateur_add', ['data' => ['prenom' => ''] + $ajout])) === 'invalid');
+verifie('ajout direct : accès refusé non réactivé', $err(appel($admin, 'utilisateur_add', ['data' => ['email' => 'refuse@ci.test'] + $ajout])) === 'invalid');
 $aid = (int) valeur($pdo, "SELECT id FROM attributions WHERE utilisateur_id = ? AND role = 'admin_promo' AND promo_id = ?", [$neuf, $promo]);
 verifie('admin d\'une autre promo : retrait refusé', $err(appel('autre@ci.test', 'attribution_remove', ['data' => ['id' => $aid]])) === 'forbidden');
 verifie('rôle retiré par l\'admin de la promo', (appel('promo@ci.test', 'attribution_remove', ['data' => ['id' => $aid]])['ok'] ?? false) === true

@@ -191,7 +191,7 @@ function renderAdmin() {
   const onglets = `<div class="admtabs" role="tablist" aria-label="Administration">${SECTIONS_ADMIN.map(([k, l]) =>
     `<button type="button" role="tab" class="btn sm ${admSection === k ? "on" : "sec"}" aria-selected="${admSection === k}" data-adm="${k}">${l}${compteur(k)}</button>`).join("")}</div>`;
   const corps = admSection === "personnes" ? sectionPersonnes()
-    : admSection === "structure" ? blocGroupes() + blocInvitations()
+    : admSection === "structure" ? blocGroupes() + blocAjout() + blocInvitations()
       : admSection === "reglages" ? (blocChat() || '<div class="meta">Aucun réglage disponible.</div>')
         : sectionTraiter();
   $("adminbox").innerHTML = onglets + `<div class="admcorps">${corps}</div>`;
