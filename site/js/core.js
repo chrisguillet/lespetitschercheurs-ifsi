@@ -104,6 +104,7 @@ let attenteTimer = null;
 function gateAttente(msg) {
   $("gate").classList.remove("hidden");
   $("login").classList.add("hidden");
+  $("mdpbloc").classList.add("hidden");
   $("retry").classList.add("hidden");
   $("gatemsg").classList.add("hidden");
   $("gatewaitmsg").textContent = msg;
@@ -115,8 +116,33 @@ function gatePret() {
   clearTimeout(attenteTimer);
   $("gatewait").classList.add("hidden");
   $("login").classList.remove("hidden");
+  $("mdpbloc").classList.remove("hidden");
   $("gatemsg").classList.remove("hidden");
 }
+
+// Connexion par mot de passe (personnes activées par un administrateur) : le serveur renvoie un jeton de session, utilisé comme celui de Google.
+$("mdpouvrir").addEventListener("click", e => {
+  e.preventDefault();
+  $("mdpform").classList.toggle("hidden");
+  if (!$("mdpform").classList.contains("hidden")) $("mdpemail").focus();
+});
+$("mdpform").addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = $("mdpemail").value.trim(), mot_de_passe = $("mdppass").value;
+  if (!email || !mot_de_passe) { $("mdperr").textContent = "Indiquez votre adresse e-mail et votre mot de passe."; return; }
+  $("mdpgo").disabled = true; $("mdperr").textContent = "";
+  try {
+    token = null;
+    const j = await api("connexion_mdp", { data: { email, mot_de_passe } });
+    $("mdppass").value = "";
+    token = j.token;
+    try { sessionStorage.setItem("lydia_token", token); } catch (x) { /* ignoré */ }
+    $("mdpform").classList.add("hidden");
+    boot();
+  } catch (err) {
+    $("mdperr").textContent = err.message;
+  } finally { $("mdpgo").disabled = false; }
+});
 
 function initGoogle() {
   if (!(window.google && google.accounts && google.accounts.id)) { setTimeout(initGoogle, 200); return; }
@@ -149,6 +175,7 @@ function reinitialiserEtat() {
   token = null; me = null; users = []; items = []; comments = []; acces = []; pendingCount = 0;
   groupes = []; votes = []; promosMoi = []; rattachements = []; fichiers = []; stockage = null; feedbacksAdmin = []; fermerFeedback(true); fermerHistorique(); fermerJeu(); $("fbopen")?.classList.add("hidden"); dataSig = ""; itemsAll = []; commentsAll = []; groupesAdmin = []; structureAdmin = []; studentsSig = ""; ctxSig = ""; GM.cand = null; GM.fcand = null; fermerGroupe(true);
   try { reinitialiserCarnet(); fermerNotes(); N.notes = []; } catch (e) { /* pas encore défini */ }
+  try { mdpFrais = null; fermerProfil(); } catch (e) { /* pas encore défini */ }   // rien du compte précédent (mot de passe provisoire affiché, profil ouvert)
   try { fermerChat(true); } catch (e) { /* pas encore défini */ }
   editing = null; artCible = ""; modeArticle = false; forceStatut = "";
   openRows.clear(); openArts.clear(); fermesArts.clear(); fermerDiscussion(true); lusSet = new Set(); lusEnvoi.clear(); nonLusEnvoi.clear(); frais.clear(); Object.assign(CM, { nonLus: false, miennes: false });
@@ -181,10 +208,10 @@ function sessionError(e) {
   try { sessionStorage.removeItem("lydia_token"); } catch (x) { /* ignoré */ }
   if (me) {
     showStatus("Session expirée : reconnectez-vous (vos saisies en cours sont conservées).");
-    google.accounts.id.prompt();
+    if (window.google && google.accounts && google.accounts.id) google.accounts.id.prompt();
   } else {
     showGate(e.message);
-    google.accounts.id.prompt();
+    if (window.google && google.accounts && google.accounts.id) google.accounts.id.prompt();
   }
 }
 
@@ -350,6 +377,7 @@ async function boot() {
     if (!VUE_AS) chargerNotes();
     startPolling();
     if (me.consentement === false && !VUE_AS) demanderConsentement(me.consent_version);
+    else if (me.mdp && me.mdp.a_changer && !VUE_AS) setTimeout(() => { if (me && me.mdp && me.mdp.a_changer) ouvrirProfil(); }, 300);   // mot de passe donné par un administrateur : on propose d'en choisir un
   } catch (e) {
     if (asDemande() && e.code !== "unauthorized" && e.code !== "network") {   // compte de test inutilisable : on revient à sa propre vue
       try { sessionStorage.removeItem("lpc_as"); } catch (x) { /* ignoré */ }

@@ -5,6 +5,21 @@
 /* ---------- Administration déléguée ---------- */
 
 let demandesNom = [], invitationsAdmin = [], doublonsAdmin = [], reglesChat = null, lienPersonnel = null;
+let mdpFrais = null;   // mot de passe généré, montré une seule fois : { email, mdp } (effacé à la déconnexion)
+
+// Connexion par mot de passe (fiche d'une personne) : activer, réinitialiser (généré ou choisi par l'administrateur), retirer.
+function blocMotDePasse(a) {
+  const frais = mdpFrais && mdpFrais.email === a.email
+    ? `<div class="note" role="status">✅ Mot de passe provisoire de cette personne : copiez-le maintenant, il ne sera plus affiché.
+        <div class="grow"><input readonly value="${esc(mdpFrais.mdp)}" aria-label="Mot de passe provisoire" onfocus="this.select()" style="min-width:200px;font-family:monospace"><button type="button" class="btn sm" data-mp="copier" data-mdp="${esc(mdpFrais.mdp)}">Copier</button></div></div>` : "";
+  const etat = a.mdp ? (a.mdp_a_changer ? "Activée : mot de passe provisoire, pas encore changé par la personne." : "Activée : la personne a choisi son propre mot de passe.")
+    : "Non activée : la personne se connecte avec Google.";
+  return `<div class="sect"><b>Connexion par mot de passe</b><div class="meta">${etat}</div>${frais}
+    <div class="grow" data-mp="form"><select data-mp="mode" aria-label="Mot de passe : généré ou choisi"><option value="generer">Générer un mot de passe</option><option value="definir">Choisir le mot de passe</option></select>
+      <input data-mp="mdp" type="text" class="hidden" autocomplete="off" maxlength="72" placeholder="mot de passe (10 caractères minimum)" aria-label="Mot de passe à donner" style="min-width:240px">
+      <button type="button" class="btn sm" data-mp="go">${a.mdp ? "Réinitialiser" : "Activer"}</button>${a.mdp ? ' <button type="button" class="btn sm sec del" data-mp="retirer">Retirer</button>' : ""}</div>
+    <div class="meta">Vous donnez ce mot de passe à la personne ; elle est invitée à le changer dès sa première connexion. Un mot de passe généré n’est affiché qu’une fois.</div></div>`;
+}
 const ROLES_LIB = { admin: "Administrateur général", admin_site: "Admin de site", admin_promo: "Admin de promo", formateur: "Formateur", etudiant: "Étudiant" };
 // Rôles que l'on peut attribuer, et type de périmètre attendu : e = établissement (site), p = promo.
 const ROLES_ATTRIBUABLES = [["admin_site", "e"], ["admin_promo", "p"], ["formateur", "e"], ["etudiant", "p"]];
@@ -132,6 +147,8 @@ $("adminbox").addEventListener("change", e => {
   if (f && e.target.dataset.rl === "role") ajusterPerimetres(f);
   const a = e.target.closest('[data-aj="form"]');
   if (a && e.target.dataset.aj === "role") ajusterAjout(a);
+  const m = e.target.closest('[data-mp="form"]');
+  if (m && e.target.dataset.mp === "mode") m.querySelector('[data-mp="mdp"]').classList.toggle("hidden", e.target.value !== "definir");
 });
 $("adminbox").addEventListener("click", async e => {
   const b = e.target.closest("button");
@@ -153,6 +170,19 @@ $("adminbox").addEventListener("click", async e => {
     const data = { type: "personnel", email, role, jours: Number(v("jours")) || 30 };
     if (perim.startsWith("p:")) data.promo_id = perim.slice(2); else data.etablissement_id = perim.slice(2);
     return lancerDelegation(b, () => api("invitation_create", { data }), res => { lienPersonnel = res.invitation ? res.invitation.lien : null; });
+  }
+  if (b.dataset.pg !== undefined) mdpFrais = null;   // retour à la liste : le mot de passe provisoire n'est plus affiché
+  if (b.dataset.mp === "copier") { try { await navigator.clipboard.writeText(b.dataset.mdp); b.textContent = "Copié ✓"; } catch (x) { prompt("Mot de passe provisoire :", b.dataset.mdp); } return; }
+  if (b.dataset.mp === "go" || b.dataset.mp === "retirer") {
+    const f = b.closest('[data-mp="form"]'), email = b.closest(".persfiche").dataset.k;
+    const mode = b.dataset.mp === "retirer" ? "retirer" : f.querySelector('[data-mp="mode"]').value;
+    const saisi = f.querySelector('[data-mp="mdp"]').value;
+    if (mode === "retirer" && !confirm("Retirer la connexion par mot de passe ? La personne ne pourra plus se connecter qu’avec Google, et ses sessions ouvertes par mot de passe seront fermées.")) return;
+    if (b.textContent.trim() === "Réinitialiser" && !confirm("Réinitialiser le mot de passe ? L’ancien ne fonctionnera plus et les sessions ouvertes par mot de passe seront fermées.")) return;
+    if (mode === "definir" && saisi.length < 10) return alert("Le mot de passe doit faire au moins 10 caractères.");
+    const data = { email, mode };
+    if (mode === "definir") data.mot_de_passe = saisi;
+    return lancerDelegation(b, () => api("mdp_admin_set", { data }), res => { mdpFrais = res.mot_de_passe ? { email, mdp: res.mot_de_passe } : null; });
   }
   if (b.dataset.aj === "ajouter") {
     const f = b.closest('[data-aj="form"]'), v = k => f.querySelector(`[data-aj="${k}"]`).value.trim();

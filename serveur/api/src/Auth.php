@@ -18,8 +18,16 @@ final class Auth
         if (!is_string($jeton) || $jeton === '') {
             throw new Erreur('unauthorized', 'Connexion requise');
         }
-        $email = $this->google->verifier($jeton)['email'];
         $pdo = $this->db->principale();
+        if (str_starts_with($jeton, MotDePasse::PREFIXE)) {
+            // Session ouverte par mot de passe (option activée par un administrateur) ; le compte administrateur de la configuration reste en Google.
+            $email = MotDePasse::adresseDuJeton($pdo, $jeton);
+            if ($email === null || $email === $this->config->emailAdmin()) {
+                throw new Erreur('unauthorized', 'Session expirée : reconnectez-vous');
+            }
+        } else {
+            $email = $this->google->verifier($jeton)['email'];
+        }
 
         if ($email === $this->config->emailAdmin()) {
             return Utilisateurs::assurerAdmin($pdo, $this->config);

@@ -7,6 +7,7 @@ use Lpc\Actions\Acces;
 use Lpc\Actions\Fiches;
 use Lpc\Actions\Groupes;
 use Lpc\Actions\Invitations;
+use Lpc\Actions\Mdp;
 use Lpc\Actions\Outils;
 use Lpc\Actions\Profil;
 use Lpc\Actions\Rgpd;
@@ -40,7 +41,7 @@ final class Routeur
     public const NOUVELLES = [
         'nom_demande', 'nom_demandes', 'nom_decision',
         'invitation_create', 'invitation_list', 'invitation_revoke',
-        'attribution_add', 'attribution_remove', 'utilisateur_add', 'feedback_status', 'doi_lookup', 'doublons_list', 'article_merge', 'doublons_ignore', 'chat_regles', 'chat_regle_set', 'saisie_signal', 'reunion_historique', 'reunion_etat', 'charte_signer', 'charte_retirer', 'carnet_list', 'carnet_save', 'carnet_delete', 'carnet_fichier_ajouter', 'carnet_fichier_lire', 'carnet_fichier_supprimer',
+        'attribution_add', 'attribution_remove', 'utilisateur_add', 'mdp_changer', 'mdp_admin_set', 'feedback_status', 'doi_lookup', 'doublons_list', 'article_merge', 'doublons_ignore', 'chat_regles', 'chat_regle_set', 'saisie_signal', 'reunion_historique', 'reunion_etat', 'charte_signer', 'charte_retirer', 'carnet_list', 'carnet_save', 'carnet_delete', 'carnet_fichier_ajouter', 'carnet_fichier_lire', 'carnet_fichier_supprimer',
         'jeux_scores', 'jeu_score', 'suggestion_save', 'suggestion_delete', 'suggestion_vues', 'mention_send', 'mention_read', 'mention_delete', 'bac_sable_etat', 'bac_sable_reinit', 'memoire_get', 'memoire_entete', 'memoire_bloc', 'memoire_bloc_supprimer', 'memoire_ordre', 'memoire_export',
     ];
 
@@ -100,6 +101,8 @@ final class Routeur
             'admin_delete' => [Acces::class, 'adminDelete'],
             'attribution_add' => [Acces::class, 'attributionAdd'],
             'utilisateur_add' => [Acces::class, 'utilisateurAdd'],
+            'mdp_changer' => [Mdp::class, 'changer'],
+            'mdp_admin_set' => [Mdp::class, 'adminSet'],
             'attribution_remove' => [Acces::class, 'attributionRemove'],
             'join_code' => [Invitations::class, 'utiliser'],
             'promo_code' => [Invitations::class, 'promoCode'],
@@ -187,6 +190,9 @@ final class Routeur
             throw new Erreur('bad_request', 'Action manquante');
         }
 
+        if ($action === 'connexion_mdp') {   // seule action sans jeton : elle sert à en obtenir un
+            return Mdp::connexion($this->config, $this->db, $req);
+        }
         $user = $this->auth->authentifier($req['token'] ?? null, $action);
         // Bac à sable : l'administrateur général essaie l'application avec un COMPTE DE TEST (champ « as » = son identifiant public), jamais avec celui d'une vraie personne.
         // Ces comptes fictifs vivent dans un établissement à part ; on peut y agir normalement (ni présence, ni chat). Chaque ouverture est inscrite au journal.

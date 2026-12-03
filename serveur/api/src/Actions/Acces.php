@@ -502,6 +502,7 @@ final class Acces
 
         $st = $pdo->prepare(
             "SELECT u.id, u.pid, u.email, u.prenom, u.nom, u.pseudo, u.couleur, u.statut, u.demande_le, u.derniere_connexion,
+                    (u.mdp_hash IS NOT NULL) AS mdp, u.mdp_a_changer,
                     (SELECT COUNT(*) FROM analyses a WHERE a.utilisateur_id = u.id) AS nb_l,
                     (SELECT COUNT(*) FROM commentaires k WHERE k.auteur_id = u.id) AS nb_c
              FROM utilisateurs u WHERE $where"
@@ -568,6 +569,8 @@ final class Acces
                 'derniere_connexion' => Temps::iso($p['derniere_connexion'] === null ? null : (string) $p['derniere_connexion']),
                 'demande' => $demandes[$id] ?? ['promo_id' => '', 'promo' => '', 'role' => ''],
                 'protege' => $etudiant,
+                'mdp' => (int) $p['mdp'] === 1,
+                'mdp_a_changer' => (int) $p['mdp_a_changer'] === 1,
                 'nb_lectures' => (int) $p['nb_l'],
                 'nb_commentaires' => (int) $p['nb_c'],
                 'attributions' => $mesRoles,

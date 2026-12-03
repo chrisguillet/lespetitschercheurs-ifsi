@@ -5,6 +5,7 @@ namespace Lpc\Actions;
 
 use Lpc\Contexte;
 use Lpc\Donnees;
+use Lpc\MotDePasse;
 use Lpc\Utilisateurs;
 
 /** Ouverture et fermeture de session, et rafraîchissement des données. */
@@ -50,6 +51,10 @@ final class Session
      */
     public static function bye(Contexte $c, array $req): array
     {
+        $jeton = $req['token'] ?? null;
+        if (is_string($jeton) && str_starts_with($jeton, MotDePasse::PREFIXE) && !is_string($req['as'] ?? null)) {
+            MotDePasse::fermerSession($c->db->principale(), $jeton);   // déconnexion : la session par mot de passe est fermée côté serveur
+        }
         return ['ok' => true];
     }
 }

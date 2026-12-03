@@ -16,6 +16,7 @@ use Lpc\Droits;
 use Lpc\Erreur;
 use Lpc\GoogleJeton;
 use Lpc\Ids;
+use Lpc\MotDePasse;
 use Lpc\Routeur;
 
 $config = Config::charger(getenv('LPC_CONFIG') ?: null);
@@ -423,6 +424,89 @@ verifie('ajout direct : un admin de promo ne crée pas de formateur', $err(appel
 verifie('ajout direct : adresse invalide', $err(appel($admin, 'utilisateur_add', ['data' => ['email' => 'pas-une-adresse'] + $ajout])) === 'invalid');
 verifie('ajout direct : prénom obligatoire', $err(appel($admin, 'utilisateur_add', ['data' => ['prenom' => ''] + $ajout])) === 'invalid');
 verifie('ajout direct : accès refusé non réactivé', $err(appel($admin, 'utilisateur_add', ['data' => ['email' => 'refuse@ci.test'] + $ajout])) === 'invalid');
+// ---------- Connexion par mot de passe (option activée par un administrateur) ----------
+$sans = static function (string $action, array $plus = []) use ($routeur): array {
+    try {
+        return $routeur->traiter(array_merge(['action' => $action], $plus));
+    } catch (Erreur $e) {
+        return ['ok' => false, 'error' => $e->codeErreur, 'message' => $e->getMessage()];
+    }
+};
+$avec = static fn (string $jeton, string $action, array $plus = []): array => $sans($action, array_merge(['token' => $jeton], $plus));
+$cnx = static fn (string $email, string $mdp): array => $sans('connexion_mdp', ['data' => ['email' => $email, 'mot_de_passe' => $mdp]]);
+$sessionsDe = static fn (string $email): int => (int) valeur($pdo, 'SELECT COUNT(*) FROM sessions_mdp s JOIN utilisateurs u ON u.id = s.utilisateur_id WHERE u.email = ?', [$email]);
+
+verifie('mdp : non activé, connexion refusée sans le dire', ($cnx('direct@ci.test', 'nimportequoi-12')['error'] ?? '') === 'invalid'
+    && ($cnx('inconnu-total@ci.test', 'nimportequoi-12')['message'] ?? '') === ($cnx('direct@ci.test', 'nimportequoi-12')['message'] ?? 'x'));
+verifie('mdp : une étudiante ne peut pas l\'activer', $err(appel('simple@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'generer']])) === 'forbidden');
+verifie('mdp : un admin d\'une autre promo non plus', $err(appel('autre@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'generer']])) === 'forbidden');
+verifie('mdp : jamais pour le compte administrateur', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => $admin, 'mode' => 'generer']])) === 'forbidden');
+verifie('mdp : pas pour un accès encore en attente', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'nouvelle@ci.test', 'mode' => 'generer']])) === 'invalid');
+verifie('mdp : un admin de site ne touche pas au mot de passe d\'un admin de promo', $err(appel('site@ci.test', 'mdp_admin_set', ['data' => ['email' => 'promo@ci.test', 'mode' => 'generer']])) === 'forbidden');
+verifie('mdp : mode inconnu refusé', $err(appel('promo@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'x']])) === 'invalid');
+
+$r = appel('promo@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'generer']]);
+$mdp1 = (string) ($r['mot_de_passe'] ?? '');
+$hash = (string) valeur($pdo, 'SELECT mdp_hash FROM utilisateurs WHERE email = ?', ['direct@ci.test']);
+verifie('mdp : activation par l\'admin de promo, mot de passe généré', ($r['ok'] ?? false) === true
+    && preg_match('/^[A-HJ-NP-Za-km-z2-9]{4}(-[A-HJ-NP-Za-km-z2-9]{4}){2}$/', $mdp1) === 1);
+verifie('mdp : seule l\'empreinte est en base, à changer', $hash !== '' && $hash !== $mdp1 && password_verify($mdp1, $hash)
+    && (int) valeur($pdo, 'SELECT mdp_a_changer FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === 1);
+verifie('mdp : l\'action est au journal', (int) valeur($pdo, "SELECT COUNT(*) FROM journal_admin WHERE action = 'mdp_generer'") >= 1);
+
+$c1 = $cnx('Direct@ci.test', $mdp1);
+$tok = (string) ($c1['token'] ?? '');
+verifie('mdp : connexion (adresse insensible à la casse)', ($c1['ok'] ?? false) === true && str_starts_with($tok, 'lpc1.') && ($c1['a_changer'] ?? null) === true);
+verifie('mdp : seul le hachage du jeton est stocké', (int) valeur($pdo, 'SELECT COUNT(*) FROM sessions_mdp WHERE jeton_hash = ?', [hash('sha256', $tok)]) === 1
+    && (int) valeur($pdo, 'SELECT COUNT(*) FROM sessions_mdp WHERE jeton_hash = ?', [$tok]) === 0);
+$r = $avec($tok, 'init');
+verifie('mdp : la session donne accès, avec l\'indication « à changer »', ($r['ok'] ?? false) === true && ($r['me']['mdp']['actif'] ?? null) === true && ($r['me']['mdp']['a_changer'] ?? null) === true);
+verifie('mdp : jeton de session inconnu refusé', ($avec('lpc1.faux', 'init')['error'] ?? '') === 'unauthorized');
+verifie('mdp : mauvais mot de passe refusé', ($cnx('direct@ci.test', 'mauvais-mdp-123')['error'] ?? '') === 'invalid');
+
+verifie('mdp : changement refusé si le mot de passe actuel est faux', $err($avec($tok, 'mdp_changer', ['data' => ['ancien' => 'faux', 'nouveau' => 'NouveauMdp-2026']])) === 'invalid');
+verifie('mdp : changement refusé si trop court', $err($avec($tok, 'mdp_changer', ['data' => ['ancien' => $mdp1, 'nouveau' => 'court']])) === 'invalid');
+verifie('mdp : changement refusé si identique', $err($avec($tok, 'mdp_changer', ['data' => ['ancien' => $mdp1, 'nouveau' => $mdp1]])) === 'invalid');
+$autreSession = (string) ($cnx('direct@ci.test', $mdp1)['token'] ?? '');
+$r = $avec($tok, 'mdp_changer', ['data' => ['ancien' => $mdp1, 'nouveau' => 'NouveauMdp-2026']]);
+verifie('mdp : la personne choisit son mot de passe', ($r['ok'] ?? false) === true && ($r['mdp']['a_changer'] ?? null) === false
+    && (int) valeur($pdo, 'SELECT mdp_a_changer FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === 0
+    && ($cnx('direct@ci.test', 'NouveauMdp-2026')['ok'] ?? false) === true && ($cnx('direct@ci.test', $mdp1)['error'] ?? '') === 'invalid');
+verifie('mdp : le changement garde la session courante et coupe les autres', ($avec($tok, 'init')['ok'] ?? false) === true
+    && ($avec($autreSession, 'init')['error'] ?? '') === 'unauthorized');
+verifie('mdp : une personne sans mot de passe ne peut pas en « changer »', $err(appel('simple@ci.test', 'mdp_changer', ['data' => ['ancien' => 'xxxxxxxxxxxx', 'nouveau' => 'yyyyyyyyyyyy']])) === 'forbidden');
+
+$r = appel($admin, 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'definir', 'mot_de_passe' => 'ChoisiParAdmin1']]);
+verifie('mdp : l\'admin choisit lui-même le mot de passe (non renvoyé), à changer', ($r['ok'] ?? false) === true && !isset($r['mot_de_passe'])
+    && (int) valeur($pdo, 'SELECT mdp_a_changer FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === 1
+    && ($cnx('direct@ci.test', 'ChoisiParAdmin1')['ok'] ?? false) === true && ($cnx('direct@ci.test', 'NouveauMdp-2026')['error'] ?? '') === 'invalid');
+verifie('mdp : la réinitialisation coupe les sessions ouvertes', ($avec($tok, 'init')['error'] ?? '') === 'unauthorized');
+verifie('mdp : mot de passe choisi trop court refusé', $err(appel($admin, 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'definir', 'mot_de_passe' => 'court']])) === 'invalid');
+verifie('mdp : la liste d\'administration indique l\'état', (function () use ($admin): bool {
+    foreach (appel($admin, 'admin_list')['acces'] ?? [] as $p) {
+        if ($p['email'] === 'direct@ci.test') {
+            return $p['mdp'] === true && $p['mdp_a_changer'] === true;
+        }
+    }
+    return false;
+})());
+
+$tok2 = (string) ($cnx('direct@ci.test', 'ChoisiParAdmin1')['token'] ?? '');
+$avec($tok2, 'bye');
+verifie('mdp : la déconnexion ferme la session côté serveur', ($avec($tok2, 'init')['error'] ?? '') === 'unauthorized');
+
+$r = appel('promo@ci.test', 'mdp_admin_set', ['data' => ['email' => 'direct@ci.test', 'mode' => 'retirer']]);
+verifie('mdp : retiré, plus de connexion par mot de passe', ($r['ok'] ?? false) === true
+    && valeur($pdo, 'SELECT mdp_hash FROM utilisateurs WHERE email = ?', ['direct@ci.test']) === null
+    && ($cnx('direct@ci.test', 'ChoisiParAdmin1')['error'] ?? '') === 'invalid' && $sessionsDe('direct@ci.test') === 0);
+
+$pdo->exec('DELETE FROM essais_connexion');
+for ($i = 0; $i < MotDePasse::ESSAIS_PAR_ADRESSE; $i++) {
+    $cnx('limite@ci.test', 'mauvais-mdp-' . $i);
+}
+verifie('mdp : trop d\'essais ratés : adresse bloquée', ($cnx('limite@ci.test', 'encore-un-essai')['error'] ?? '') === 'forbidden');
+$pdo->exec('DELETE FROM essais_connexion');
+
 $aid = (int) valeur($pdo, "SELECT id FROM attributions WHERE utilisateur_id = ? AND role = 'admin_promo' AND promo_id = ?", [$neuf, $promo]);
 verifie('admin d\'une autre promo : retrait refusé', $err(appel('autre@ci.test', 'attribution_remove', ['data' => ['id' => $aid]])) === 'forbidden');
 verifie('rôle retiré par l\'admin de la promo', (appel('promo@ci.test', 'attribution_remove', ['data' => ['id' => $aid]])['ok'] ?? false) === true

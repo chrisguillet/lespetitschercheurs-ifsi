@@ -130,3 +130,16 @@ horaire automatique, créer la variable de dépôt `IMPORT_AUTO` = `true`. Tests
 - **Dans `site/`** : le front du nouvel outil. Le déploiement automatique l'envoie à la racine de lespetitschercheurs.qocot.eu, en réécrivant seulement `config.js` (adresse de l'API et chat activé). Toutes les évolutions du front se font ici.
 
 **Mise à jour du 21 novembre 2026 : bascule faite.** La racine du dépôt ne contient plus que des pages de redirection vers lespetitschercheurs.qocot.eu ; l'ancien front est conservé dans le tag git `ancien-site`. Apps Script est gelé (propriété `GEL` = 1) et l'import automatique est coupé.
+
+## Connexion par mot de passe (en plus de Google)
+
+Pour une personne qui ne peut pas utiliser Google, un administrateur active l'option sur sa fiche (Administration > Personnes) :
+mot de passe généré (affiché une seule fois) ou choisi par l'administrateur. Même opération pour réinitialiser ; « Retirer » désactive l'option.
+Les droits sont ceux de la gestion de l'accès (admin de promo : ses étudiants, admin de site : ses formateurs) ; seul l'administrateur
+général gère le mot de passe d'un compte qui a un rôle d'administration, et le compte administrateur de la configuration reste en Google.
+
+- Base : `utilisateurs.mdp_hash` (`password_hash`), `mdp_a_changer` ; tables `sessions_mdp` (jeton de session haché, 30 jours) et
+  `essais_connexion` (8 échecs par adresse et 40 par réseau en 15 minutes). Migration `029_mot_de_passe.sql`.
+- `connexion_mdp` (seule action sans jeton) renvoie un jeton `lpc1.…` utilisé comme le jeton Google (`Auth.php`). `mdp_changer` : la personne
+  choisit son mot de passe (10 à 72 caractères) ; `mdp_admin_set` : `generer`, `definir` ou `retirer`. Une réinitialisation coupe les sessions.
+- Un mot de passe donné par un administrateur est « à changer » : le profil s'ouvre à la connexion pour en choisir un.

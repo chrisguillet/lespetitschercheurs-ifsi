@@ -168,6 +168,7 @@ function panneauPersonne(a) {
     <div class="sect"><b>Identité</b>${identite}</div>
     <div class="sect"><b>Rôles et périmètres</b><div>${chips}</div>${ajout}
       <div class="meta">Les rôles se cumulent. Un administrateur de site gère son établissement, un administrateur de promo sa promo ; vous ne voyez et ne modifiez que ceux de votre périmètre.</div></div>
+    ${a.statut === "actif" && !general ? blocMotDePasse(a) : ""}
     <div class="sect"><b>Accès</b><div class="grow">${statutActs}</div></div></div>`;
 }
 

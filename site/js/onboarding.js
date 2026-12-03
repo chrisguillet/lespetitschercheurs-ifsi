@@ -20,6 +20,7 @@ function demanderConsentement(version) {
     try {
       await enCours("Enregistrement…", () => api("consentement", { data: { consentement: true } }));
       me.consentement = true; m.classList.add("hidden"); document.body.classList.remove("modalopen");
+      if (me.mdp && me.mdp.a_changer) ouvrirProfil();   // mot de passe provisoire : on propose d'en choisir un
     } catch (e) { if (e.code === "unauthorized") return sessionError(e); $("cerr").textContent = e.message || "Échec de l’enregistrement."; }
   };
   $("cno").onclick = () => { m.classList.add("hidden"); document.body.classList.remove("modalopen"); logout(); };
