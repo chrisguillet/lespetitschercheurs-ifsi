@@ -53,10 +53,10 @@ document.write('<link rel="stylesheet" href="style.css?v=' + V + '">');
   <div id="alertes" class="alertes hidden" role="status"></div>
 
   <section id="gate" class="card">
-    <p id="gatemsg">Connectez-vous avec votre compte Google pour accéder aux lectures.</p>
-    <div id="login"></div>
+    <p id="gatemsg">Connectez-vous pour accéder aux lectures.</p>
+    <div id="login"><button class="btn" id="gbtn" type="button">Se connecter avec Google</button></div>
     <div id="mdpbloc" class="meta" style="margin-top:12px">
-      <a href="#" id="mdpouvrir">Se connecter avec un mot de passe</a> <span>(si un administrateur l’a activé pour vous)</span>
+      <div id="mdptoggle"><a href="#" id="mdpouvrir">Se connecter avec un mot de passe</a> <span>(si un administrateur l’a activé pour vous)</span></div>
       <form id="mdpform" class="hidden" autocomplete="on" style="margin-top:8px">
         <div class="grow"><input id="mdpemail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="login ou adresse e-mail" aria-label="Login ou adresse e-mail" style="min-width:220px">
           <input id="mdppass" type="password" autocomplete="current-password" placeholder="mot de passe" aria-label="Mot de passe" style="min-width:180px">
@@ -288,7 +288,6 @@ document.write('<link rel="stylesheet" href="style.css?v=' + V + '">');
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
 <script>
 /* Mesure d'audience (GoatCounter), facultative : active seulement si GOATCOUNTER est renseigné dans config.js.

@@ -144,17 +144,49 @@ $("mdpform").addEventListener("submit", async e => {
   } finally { $("mdpgo").disabled = false; }
 });
 
-function initGoogle() {
-  if (!(window.google && google.accounts && google.accounts.id)) { setTimeout(initGoogle, 200); return; }
-  google.accounts.id.initialize({ client_id: CFG.GOOGLE_CLIENT_ID, callback: onCredential, auto_select: true });
+// Google n'est contacté qu'à la demande : le script n'est chargé que si la personne clique sur « Se connecter avec Google » (ou si elle s'est déjà
+// connectée ainsi depuis cet appareil). Sur un réseau qui bloque ou perturbe Google (proxy, pare-feu d'établissement), l'erreur Google n'apparaît
+// donc plus dès l'ouverture de la page, et la connexion par mot de passe reste utilisable.
+const CLE_GOOGLE = "lpc_google";   // mémorisé après une connexion Google réussie : la connexion automatique reprend alors comme avant
+const googleDejaUtilise = () => { try { return localStorage.getItem(CLE_GOOGLE) === "1"; } catch (e) { return false; } };
+let googleChargement = null;
+function chargerGoogle() {
+  if (window.google && google.accounts && google.accounts.id) return Promise.resolve();
+  if (!googleChargement) {
+    googleChargement = new Promise((ok, ko) => {
+      const s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+      s.onload = () => ok();
+      s.onerror = () => { googleChargement = null; ko(new Error("Google est inaccessible depuis ce réseau")); };
+      document.head.appendChild(s);
+    });
+  }
+  return googleChargement;
+}
+// Charge Google, affiche le bouton officiel et propose la connexion (le choix du compte).
+let googleInitialise = false;
+async function lancerGoogle() {
+  await chargerGoogle();
+  if (!googleInitialise) { google.accounts.id.initialize({ client_id: CFG.GOOGLE_CLIENT_ID, callback: onCredential, auto_select: true }); googleInitialise = true; }
+  $("login").innerHTML = "";
   google.accounts.id.renderButton($("login"), { theme: "outline", size: "large", text: "signin_with", locale: "fr" });
+  google.accounts.id.prompt();
+}
+
+function initGoogle() {
   $("retry").onclick = () => boot();
-  if (token) boot(); else google.accounts.id.prompt();
+  $("gbtn").addEventListener("click", async () => {
+    $("gbtn").disabled = true;
+    try { await lancerGoogle(); }
+    catch (e) { $("gbtn").disabled = false; $("gatemsg").textContent = e.message + ". Utilisez la connexion par mot de passe si un administrateur vous l’a activée."; }
+  });
+  if (token) boot();
+  else if (googleDejaUtilise()) lancerGoogle().catch(() => { /* le bouton « Se connecter avec Google » reste disponible */ });
 }
 
 function onCredential(resp) {
   token = resp.credential;
-  try { sessionStorage.setItem("lydia_token", token); } catch (e) { /* ignoré */ }
+  try { sessionStorage.setItem("lydia_token", token); localStorage.setItem(CLE_GOOGLE, "1"); } catch (e) { /* ignoré */ }
   if (me) { clearStatus(); refresh(); } else boot();
 }
 
@@ -200,7 +232,7 @@ function logout() {
   reinitialiserEtat();
   try { sessionStorage.removeItem("lydia_token"); } catch (e) { /* ignoré */ }
   if (window.google) google.accounts.id.disableAutoSelect();
-  showGate("Vous êtes déconnecté(e). Connectez-vous avec votre compte Google.");
+  showGate("Vous êtes déconnecté(e). Connectez-vous avec Google ou avec votre mot de passe.");
 }
 
 function sessionError(e) {
@@ -208,10 +240,10 @@ function sessionError(e) {
   try { sessionStorage.removeItem("lydia_token"); } catch (x) { /* ignoré */ }
   if (me) {
     showStatus("Session expirée : reconnectez-vous (vos saisies en cours sont conservées).");
-    if (window.google && google.accounts && google.accounts.id) google.accounts.id.prompt();
+    if (googleDejaUtilise()) lancerGoogle().catch(() => { /* ignoré : le bouton Google reste disponible */ });
   } else {
     showGate(e.message);
-    if (window.google && google.accounts && google.accounts.id) google.accounts.id.prompt();
+    if (googleDejaUtilise()) lancerGoogle().catch(() => { /* ignoré : le bouton Google reste disponible */ });
   }
 }
 
