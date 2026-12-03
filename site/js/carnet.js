@@ -35,7 +35,7 @@ function ouvrirCarnet() {
 function reinitialiserCarnet() { CA.entrees = []; CA.charge = false; CA.d = null; CA.snap = ""; CA.attente = []; CA_IMG.clear(); }
 
 function renderCarnet() {
-  $("notebody").innerHTML = `<div class="nwrap"><div class="nlist"><div class="nbar"><input id="cq" type="search" placeholder="Rechercher dans mon carnet…" aria-label="Rechercher dans mon carnet" value="${esc(CA.q)}"><button type="button" class="btn sm" data-cnew>＋ Nouvelle</button><button type="button" class="btn sm sec" data-cexport title="Télécharger tout mon carnet (texte)" aria-label="Exporter mon carnet">⬇️</button></div><div id="citems"></div></div><div class="nedit" id="cedit"></div></div>`;
+  $("notebody").innerHTML = `<div class="nwrap"><div class="nlist"><div class="nbar"><input id="cq" type="search" placeholder="Rechercher dans mon carnet…" aria-label="Rechercher dans mon carnet" value="${esc(CA.q)}"><button type="button" class="btn sm" data-cnew>＋ Nouvelle</button><button type="button" class="btn sm sec" data-cexport title="Télécharger tout mon carnet (PDF)" aria-label="Exporter mon carnet">⬇️</button></div><div id="citems"></div></div><div class="nedit" id="cedit"></div></div>`;
   renderCListe(); renderCEdit();
 }
 function renderCListe() {
@@ -88,15 +88,65 @@ function htmlApercu(e) {
 }
 function renderCApercu() { $("cmain").innerHTML = htmlApercu(CA.d); chargerMiniatures(); }
 
-function carnetEnTexte() {
-  return CA.entrees.map(e => {
-    const lignes = SECT_CARNET.filter(s => String(e[s.k] || "").trim()).map(s => s.lib.toUpperCase() + (s.k === "apprentissage" && (e.types || []).length ? " (" + e.types.join(", ") + ")" : "") + "\n" + e[s.k].trim());
-    return "Séance du " + fmtD(e.date) + "\n\n" + lignes.join("\n\n");
-  }).join("\n\n----------------------------------------\n\n");
-}
+// Le PDF n'embarque que Helvetica (Latin-1) : on retire les emojis et autres signes hors de ce jeu de caractères.
+const pdfSur = t => String(t == null ? "" : t).replace(/[  ]/g, " ").replace(/[^\n\x20-\x7e\xa1-\xff’“”–—…Œœ€]/g, "");
+const COUL_CARNET = [[47, 95, 208], [124, 58, 237], [22, 140, 90], [217, 119, 6], [219, 39, 119], [8, 145, 178]];
+
+// Carnet complet en PDF : page de titre et sommaire, puis une séance par page, une couleur par rubrique.
 function exportCarnet() {
   if (!CA.entrees.length) return;
-  telecharger(new Blob(["﻿" + carnetEnTexte()], { type: "text/plain;charset=utf-8" }), "mon-carnet-apprentissage-" + stamp() + ".txt");
+  if (!window.jspdf) { alert("Module PDF non chargé."); return; }
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
+  const L = 18, larg = 174, bas = 280;
+  const entrees = CA.entrees.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  let y = 0;
+  const place = h => { if (y + h > bas) { doc.addPage(); y = 20; } };
+
+  doc.setFillColor(47, 95, 208); doc.rect(0, 0, 210, 70, "F");
+  doc.setTextColor(255); doc.setFont("helvetica", "bold"); doc.setFontSize(26); doc.text("Mon carnet d’apprentissage", L, 38);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(12);
+  doc.text(entrees.length + " séance" + (entrees.length > 1 ? "s" : "") + " · du " + fmtD(entrees[0].date) + " au " + fmtD(entrees[entrees.length - 1].date), L, 50);
+  doc.setFontSize(10); doc.text("Exporté le " + fmtD(new Date().toISOString()), L, 58);
+  y = 88; doc.setTextColor(60); doc.setFontSize(11); doc.setFont("helvetica", "bold"); doc.text("Sommaire", L, y); y += 8;
+  doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  entrees.forEach(e => {
+    place(7);
+    const types = (e.types || []).length ? "  ·  " + pdfSur(e.types.join(", ")) : "";
+    doc.setTextColor(60); doc.text("Séance du " + fmtD(e.date) + types, L + 4, y); y += 6;
+  });
+
+  entrees.forEach(e => {
+    doc.addPage(); y = 20;
+    doc.setFillColor(238, 242, 252); doc.roundedRect(L, y - 8, larg, 14, 2, 2, "F");
+    doc.setFillColor(47, 95, 208); doc.rect(L, y - 8, 2.5, 14, "F");
+    doc.setTextColor(30); doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.text("Séance du " + fmtD(e.date), L + 7, y + 1);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(110); doc.text(nbRempli(e) + "/6 rubriques", L + larg - 3, y + 1, { align: "right" });
+    y += 14;
+    SECT_CARNET.forEach((s, i) => {
+      const t = pdfSur(e[s.k]).trim(); if (!t) return;
+      const c = COUL_CARNET[i % COUL_CARNET.length];
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+      const lignes = doc.splitTextToSize(t, larg - 8);
+      place(22);
+      doc.setFont("helvetica", "bold"); doc.setFontSize(11); doc.setTextColor(c[0], c[1], c[2]); doc.text(pdfSur(s.lib), L + 4, y);
+      if (s.k === "apprentissage" && (e.types || []).length) { doc.setFont("helvetica", "italic"); doc.setFontSize(9); doc.setTextColor(120); doc.text(pdfSur(e.types.join(" · ")), L + larg, y, { align: "right" }); }
+      y += 6;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5); doc.setTextColor(40);
+      let k = 0;
+      while (k < lignes.length) {   // un texte long peut courir sur plusieurs pages : coupé ligne à ligne, trait de couleur à gauche
+        const n = Math.max(1, Math.min(lignes.length - k, Math.floor((bas - y) / 5.2)));
+        doc.setDrawColor(c[0], c[1], c[2]); doc.setLineWidth(0.8); doc.line(L + 1, y - 3.5, L + 1, y + n * 5.2 - 4.5);
+        doc.text(lignes.slice(k, k + n), L + 4, y); y += n * 5.2; k += n;
+        if (k < lignes.length) { doc.addPage(); y = 20; }
+      }
+      y += 5;
+    });
+    const nd = fichiersCarnet(e.id).length;
+    if (nd) { place(8); doc.setFont("helvetica", "italic"); doc.setFontSize(9); doc.setTextColor(120); doc.text(nd + " document" + (nd > 1 ? "s" : "") + " joint" + (nd > 1 ? "s" : "") + " à retrouver dans l’application.", L + 4, y); y += 6; }
+  });
+  const n = doc.getNumberOfPages();
+  for (let p = 2; p <= n; p++) { doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(140); doc.text("Carnet d’apprentissage - strictement personnel", L, 290); doc.text(p + " / " + n, L + larg, 290, { align: "right" }); }
+  doc.save("mon-carnet-apprentissage-" + stamp() + ".pdf");
 }
 
 $("notebody")?.addEventListener("input", e => {
