@@ -136,12 +136,13 @@ function sectionPersonnes() {
   admPers.ouverte = "";
   const opt = (v, lbl, cur) => `<option value="${v}" ${cur === v ? "selected" : ""}>${lbl}</option>`;
   const roles = [["", "Tous les rôles"], ["etudiant", "Étudiants"], ["formateur", "Formateurs"], ["admin_promo", "Admins de promo"], ["admin_site", "Admins de site"], ["admin", "Administrateur général"]];
-  return `<div class="persfiltres grow">
+  return `${noteAjout()}<div class="persfiltres grow">
       <input type="search" data-pf="q" value="${esc(admPers.q)}" placeholder="Rechercher un nom ou une adresse" aria-label="Rechercher une personne" style="min-width:220px;flex:1">
       <select data-pf="role" aria-label="Filtrer par rôle">${roles.map(([v, l]) => opt(v, l, admPers.role)).join("")}</select>
       ${structureAdmin.length ? `<select data-pf="perim" aria-label="Filtrer par établissement ou promo"><option value="">Tous les établissements et promos</option>${optionsPerimetre().replace(`value="${esc(admPers.perim)}"`, `value="${esc(admPers.perim)}" selected`)}</select>` : ""}
       <select data-pf="statut" aria-label="Filtrer par statut">${[["actif", "Accès actifs"], ["refuse", "Accès retirés ou refusés"], ["", "Tous les statuts"]].map(([v, l]) => opt(v, l, admPers.statut)).join("")}</select>
       <select data-pf="mdp" aria-label="Filtrer par mode de connexion">${[["", "Toutes les connexions"], ["oui", "🔑 Par mot de passe"], ["provisoire", "🔑 Mot de passe provisoire"], ["non", "Google seulement"]].map(([v, l]) => opt(v, l, admPers.mdp)).join("")}</select>
+      <button type="button" class="btn sm" data-aj-open="1">➕ Ajouter une personne</button>
       ${isSuper() ? `<label class="meta" style="margin:0"><input type="checkbox" data-pf="inactifs" ${admPers.inactifs ? "checked" : ""}> inactifs depuis plus de ${INACTIF_MOIS} mois</label>` : ""}
     </div><div id="persliste"></div>`;
 }
@@ -197,7 +198,7 @@ function renderAdmin() {
   const onglets = `<div class="admtabs" role="tablist" aria-label="Administration">${SECTIONS_ADMIN.map(([k, l]) =>
     `<button type="button" role="tab" class="btn sm ${admSection === k ? "on" : "sec"}" aria-selected="${admSection === k}" data-adm="${k}">${l}${compteur(k)}</button>`).join("")}</div>`;
   const corps = admSection === "personnes" ? sectionPersonnes()
-    : admSection === "structure" ? blocGroupes() + blocAjout() + blocInvitations()
+    : admSection === "structure" ? blocGroupes() + blocInvitations()
       : admSection === "reglages" ? (blocChat() || '<div class="meta">Aucun réglage disponible.</div>')
         : sectionTraiter();
   $("adminbox").innerHTML = onglets + `<div class="admcorps">${corps}</div>`;

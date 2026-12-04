@@ -65,24 +65,39 @@ function blocNoms() {
 }
 
 // Ajout direct : le compte est créé actif avec son rôle ; la personne n'a plus qu'à se connecter avec Google (cette adresse).
-function blocAjout() {
-  const per = perimetres();
-  const opts = t => per.filter(x => x[2] === t).map(x => `<option value="${esc(x[0])}" data-t="${x[2]}">${esc(x[1])}</option>`).join("");
-  if (!per.length) return "";
-  const frais = mdpFrais && mdpFrais.ajout
+// Le formulaire s'ouvre dans une fenêtre (bouton « Ajouter une personne » de l'onglet Personnes).
+function noteAjout() {
+  return mdpFrais && mdpFrais.ajout
     ? `<div class="note" role="status">✅ Personne ajoutée (login <b>${esc(mdpFrais.login)}</b>). Mot de passe provisoire : copiez-le maintenant, il ne sera plus affiché.
         <div class="grow"><input readonly value="${esc(mdpFrais.mdp)}" aria-label="Mot de passe provisoire" onfocus="this.select()" style="min-width:200px;font-family:monospace"><button type="button" class="btn sm" data-mp="copier" data-mdp="${esc(mdpFrais.mdp)}">Copier</button></div></div>` : "";
-  return `<h3>➕ Ajouter une personne</h3>${frais}
-    <div class="meta">Crée directement l’accès, sans demande ni lien : la personne se connecte avec Google en utilisant exactement cette adresse. Si vous indiquez aussi un login, elle pourra en plus se connecter par mot de passe avec ce login (ou avec son adresse).</div>
-    <div class="grow" data-aj="form"><input data-aj="prenom" placeholder="prénom" aria-label="Prénom" style="width:120px"><input data-aj="nom" placeholder="nom" aria-label="Nom de famille" style="width:140px">
-      <input data-aj="email" type="email" placeholder="adresse e-mail" aria-label="Adresse e-mail" style="min-width:200px">
-      <select data-aj="role" aria-label="Rôle"><option value="etudiant">Étudiant</option><option value="formateur">Formateur</option></select>
-      <select data-aj="perim" aria-label="Périmètre">${opts("p")}${opts("e")}</select>
-      <input data-aj="login" maxlength="40" autocomplete="off" autocapitalize="none" placeholder="login (facultatif)" aria-label="Login de connexion (facultatif)" style="width:150px">
-      <select data-aj="mdp" aria-label="Mot de passe : généré ou choisi"><option value="generer">mot de passe généré</option><option value="definir">mot de passe choisi</option></select>
-      <input data-aj="mot_de_passe" type="text" class="hidden" autocomplete="off" maxlength="72" placeholder="mot de passe (10 caractères min.)" aria-label="Mot de passe à donner" style="min-width:220px">
-      <button type="button" class="btn sm" data-aj="ajouter">Ajouter</button></div>
+}
+
+function formAjout() {
+  const per = perimetres();
+  const opts = t => per.filter(x => x[2] === t).map(x => `<option value="${esc(x[0])}" data-t="${x[2]}">${esc(x[1])}</option>`).join("");
+  return `<div class="meta">Crée directement l’accès, sans demande ni lien : la personne se connecte avec Google en utilisant exactement cette adresse. Si vous indiquez aussi un login, elle pourra en plus se connecter par mot de passe avec ce login (ou avec son adresse).</div>
+    <div class="idgrid" data-aj="form"><label class="meta">Prénom <input data-aj="prenom" maxlength="60"></label>
+      <label class="meta">Nom <input data-aj="nom" maxlength="60"></label>
+      <label class="meta">Adresse e-mail <input data-aj="email" type="email" style="min-width:230px"></label>
+      <label class="meta">Rôle <select data-aj="role"><option value="etudiant">Étudiant</option><option value="formateur">Formateur</option></select></label>
+      <label class="meta">Promo ou site <select data-aj="perim">${opts("p")}${opts("e")}</select></label>
+      <label class="meta">Login (facultatif) <input data-aj="login" maxlength="40" autocomplete="off" autocapitalize="none"></label>
+      <label class="meta">Mot de passe <select data-aj="mdp"><option value="generer">généré</option><option value="definir">choisi</option></select></label>
+      <label class="meta hidden" data-aj="mdpbox">Mot de passe choisi <input data-aj="mot_de_passe" type="text" autocomplete="off" maxlength="72" placeholder="10 caractères min." style="min-width:220px"></label>
+      <div><button type="button" class="btn sm" data-aj="ajouter">Ajouter</button> <button type="button" class="btn sm sec" data-aj="annuler">Annuler</button></div></div>
     <div class="meta">Le choix du mot de passe n’est utilisé que si un login est indiqué. La personne devra le changer à sa première connexion.</div>`;
+}
+
+function ouvrirAjout() {
+  if (!perimetres().length) return alert("Aucune promo ni aucun site dans votre périmètre.");
+  $("ajbody").innerHTML = formAjout();
+  $("ajmodal").classList.remove("hidden"); document.body.classList.add("modalopen");
+  ajusterAjout($("ajbody").querySelector('[data-aj="form"]'));
+  $("ajbody").querySelector('[data-aj="prenom"]').focus();
+}
+function fermerAjout() {
+  $("ajmodal").classList.add("hidden"); $("ajbody").innerHTML = "";
+  document.body.classList.remove("modalopen");
 }
 
 function blocInvitations() {
@@ -153,12 +168,37 @@ function ajusterAjout(form) {
 $("adminbox").addEventListener("change", e => {
   const f = e.target.closest('[data-rol="form"]');
   if (f && e.target.dataset.rl === "role") ajusterPerimetres(f);
-  const a = e.target.closest('[data-aj="form"]');
-  if (a && e.target.dataset.aj === "role") ajusterAjout(a);
   const m = e.target.closest('[data-mp="form"]');
   if (m && e.target.dataset.mp === "mode") m.querySelector('[data-mp="mdp"]').classList.toggle("hidden", e.target.value !== "definir");
-  if (a && e.target.dataset.aj === "mdp") a.querySelector('[data-aj="mot_de_passe"]').classList.toggle("hidden", e.target.value !== "definir");
 });
+$("ajmodal").addEventListener("change", e => {
+  const a = e.target.closest('[data-aj="form"]');
+  if (!a) return;
+  if (e.target.dataset.aj === "role") ajusterAjout(a);
+  if (e.target.dataset.aj === "mdp") a.querySelector('[data-aj="mdpbox"]').classList.toggle("hidden", e.target.value !== "definir");
+});
+$("ajmodal").addEventListener("click", e => {
+  if (e.target === $("ajmodal") || e.target.closest("#ajclose") || e.target.closest('button[data-aj="annuler"]')) return fermerAjout();
+  const b = e.target.closest('button[data-aj="ajouter"]');
+  if (b) validerAjout(b);
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("ajmodal").classList.contains("hidden")) fermerAjout(); });
+$("adminbox").addEventListener("click", e => { if (e.target.closest("button[data-aj-open]")) ouvrirAjout(); });
+
+function validerAjout(b) {
+  const f = b.closest('[data-aj="form"]'), v = k => f.querySelector(`[data-aj="${k}"]`).value.trim();
+  if (!v("prenom") || !v("nom") || !v("email")) return alert("Indiquez le prénom, le nom et l’adresse e-mail de la personne.");
+  const perim = v("perim");
+  if (!perim) return alert("Choisissez la promo (étudiant) ou le site (formateur).");
+  const data = { prenom: v("prenom"), nom: v("nom"), email: v("email"), role: v("role") };
+  if (perim.startsWith("p:")) data.promo_id = perim.slice(2); else data.etablissement_id = perim.slice(2);
+  const login = v("login");
+  if (login) {
+    data.login = login; data.mdp = v("mdp");
+    if (data.mdp === "definir") { data.mot_de_passe = f.querySelector('[data-aj="mot_de_passe"]').value; if (data.mot_de_passe.length < 10) return alert("Le mot de passe doit faire au moins 10 caractères."); }
+  }
+  return lancerDelegation(b, () => api("utilisateur_add", { data }), res => { fermerAjout(); mdpFrais = res.mot_de_passe ? { email: data.email.toLowerCase(), login, mdp: res.mot_de_passe, ajout: true } : null; });
+}
 $("adminbox").addEventListener("click", async e => {
   const b = e.target.closest("button");
   if (!b) return;
@@ -194,20 +234,6 @@ $("adminbox").addEventListener("click", async e => {
     if (login && mode !== "retirer") data.login = login;
     if (mode === "definir") data.mot_de_passe = saisi;
     return lancerDelegation(b, () => api("mdp_admin_set", { data }), res => { mdpFrais = res.mot_de_passe ? { email, mdp: res.mot_de_passe } : null; });
-  }
-  if (b.dataset.aj === "ajouter") {
-    const f = b.closest('[data-aj="form"]'), v = k => f.querySelector(`[data-aj="${k}"]`).value.trim();
-    if (!v("prenom") || !v("nom") || !v("email")) return alert("Indiquez le prénom, le nom et l’adresse e-mail de la personne.");
-    const perim = v("perim");
-    if (!perim) return alert("Choisissez la promo (étudiant) ou le site (formateur).");
-    const data = { prenom: v("prenom"), nom: v("nom"), email: v("email"), role: v("role") };
-    if (perim.startsWith("p:")) data.promo_id = perim.slice(2); else data.etablissement_id = perim.slice(2);
-    const login = v("login");
-    if (login) {
-      data.login = login; data.mdp = v("mdp");
-      if (data.mdp === "definir") { data.mot_de_passe = f.querySelector('[data-aj="mot_de_passe"]').value; if (data.mot_de_passe.length < 10) return alert("Le mot de passe doit faire au moins 10 caractères."); }
-    }
-    return lancerDelegation(b, () => api("utilisateur_add", { data }), res => { mdpFrais = res.mot_de_passe ? { email: data.email.toLowerCase(), login, mdp: res.mot_de_passe, ajout: true } : null; });
   }
   if (b.dataset.rl === "ajouter") {
     const f = b.closest('[data-rol="form"]'), v = k => f.querySelector(`[data-rl="${k}"]`).value;
