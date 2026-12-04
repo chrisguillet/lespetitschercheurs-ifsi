@@ -144,10 +144,10 @@ $("mdpform").addEventListener("submit", async e => {
   } finally { $("mdpgo").disabled = false; }
 });
 
-// Google n'est contacté qu'à la demande : le script n'est chargé que si la personne clique sur « Se connecter avec Google » (ou si elle s'est déjà
-// connectée ainsi depuis cet appareil). Sur un réseau qui bloque ou perturbe Google (proxy, pare-feu d'établissement), l'erreur Google n'apparaît
-// donc plus dès l'ouverture de la page, et la connexion par mot de passe reste utilisable.
-const CLE_GOOGLE = "lpc_google";   // mémorisé après une connexion Google réussie : la connexion automatique reprend alors comme avant
+// Google n'est contacté qu'à la demande, pour tout le monde : le script n'est chargé que si la personne clique sur « Se connecter avec Google ».
+// Sur un réseau qui bloque ou perturbe Google (proxy, pare-feu d'établissement), l'erreur Google n'apparaît donc plus dès l'ouverture de la page,
+// et la connexion par mot de passe reste utilisable.
+const CLE_GOOGLE = "lpc_google";   // mémorisé après une connexion Google réussie : sert seulement à renouveler la session Google expirée en cours d'usage
 const googleDejaUtilise = () => { try { return localStorage.getItem(CLE_GOOGLE) === "1"; } catch (e) { return false; } };
 let googleChargement = null;
 function chargerGoogle() {
@@ -181,7 +181,6 @@ function initGoogle() {
     catch (e) { $("gbtn").disabled = false; $("gatemsg").textContent = e.message + ". Utilisez la connexion par mot de passe si un administrateur vous l’a activée."; }
   });
   if (token) boot();
-  else if (googleDejaUtilise()) lancerGoogle().catch(() => { /* le bouton « Se connecter avec Google » reste disponible */ });
 }
 
 function onCredential(resp) {
@@ -243,7 +242,6 @@ function sessionError(e) {
     if (googleDejaUtilise()) lancerGoogle().catch(() => { /* ignoré : le bouton Google reste disponible */ });
   } else {
     showGate(e.message);
-    if (googleDejaUtilise()) lancerGoogle().catch(() => { /* ignoré : le bouton Google reste disponible */ });
   }
 }
 
